@@ -1,4 +1,5 @@
 using Dapper;
+using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
 using System.Linq;
@@ -85,6 +86,55 @@ namespace Data
                 }
                 cotizacion.detalles = resultado.Read<Entity.DetalleCotizacionBE>().ToList();
                 return cotizacion;
+            }
+        }
+
+        /// <summary>
+        /// Panel administrativo: cotizaciones de la más reciente a la más antigua (sin sus líneas).
+        /// estado y texto son filtros opcionales.
+        /// </summary>
+        public List<Entity.CotizacionBE> listar(string estado, string texto)
+        {
+            sqlQuery = "usp_cotizacion_admin_list";
+
+            var p = new DynamicParameters();
+            p.Add("estado", estado);
+            p.Add("texto", texto);
+
+            using (SqlConnection sqlCn = new SqlConnection(this.cnBD))
+            {
+                return sqlCn.Query<Entity.CotizacionBE>(sqlQuery, p, commandType: CommandType.StoredProcedure).ToList();
+            }
+        }
+
+        /// <returns>true si la cotización existía y se eliminó (con sus líneas).</returns>
+        public bool eliminar(string codigo)
+        {
+            sqlQuery = "usp_cotizacion_delete";
+
+            var p = new DynamicParameters();
+            p.Add("codigo", codigo);
+
+            using (SqlConnection sqlCn = new SqlConnection(this.cnBD))
+            {
+                return sqlCn.ExecuteScalar<int>(sqlQuery, p, commandType: CommandType.StoredProcedure) > 0;
+            }
+        }
+
+        /// <returns>true si la cotización existía y se actualizó.</returns>
+        public bool cambiarEstado(string codigo, string estado, string observacion, string actualizadoPor)
+        {
+            sqlQuery = "usp_cotizacion_estado_update";
+
+            var p = new DynamicParameters();
+            p.Add("codigo", codigo);
+            p.Add("estado", estado);
+            p.Add("observacion", observacion);
+            p.Add("actualizado_por", actualizadoPor);
+
+            using (SqlConnection sqlCn = new SqlConnection(this.cnBD))
+            {
+                return sqlCn.ExecuteScalar<int>(sqlQuery, p, commandType: CommandType.StoredProcedure) > 0;
             }
         }
     }

@@ -1,0 +1,202 @@
+<div class="gf-adm-encabezado">
+  <div>
+    <h1 class="gf-adm-titulo">Precios y equipos</h1>
+    <p class="gf-adm-subtitulo">
+      Lo que cambies aquí lo usa el cotizador de la página desde la siguiente cotización.
+      Las cotizaciones ya hechas conservan su precio.
+    </p>
+  </div>
+  <button type="button" class="btn btn-primary btn-marca blueprint gf-adm-btn-sm" (click)="nuevo(vista)">
+    <span class="material-icons" aria-hidden="true">add</span>
+    {{ vista === 'EQUIPO' ? 'Agregar equipo' : 'Agregar servicio' }}
+  </button>
+</div>
+
+<div class="gf-cat-vistas" role="tablist">
+  <button type="button" role="tab" [attr.aria-selected]="vista === 'SERVICIO'" [class.activa]="vista === 'SERVICIO'" (click)="vista = 'SERVICIO'">
+    <span class="material-icons" aria-hidden="true">engineering</span> Mano de obra
+  </button>
+  <button type="button" role="tab" [attr.aria-selected]="vista === 'EQUIPO'" [class.activa]="vista === 'EQUIPO'" (click)="vista = 'EQUIPO'">
+    <span class="material-icons" aria-hidden="true">ac_unit</span> Equipos
+  </button>
+</div>
+
+<p class="gf-adm-error gf-cat-aviso" *ngIf="error" role="alert">{{ error }}</p>
+<p class="gf-adm-ok gf-cat-aviso" *ngIf="mensaje" role="status">{{ mensaje }}</p>
+
+<!-- ======================= Mano de obra (servicios) ======================= -->
+<div class="gf-adm-tarjeta" *ngIf="vista === 'SERVICIO'">
+  <div class="gf-cat-filtros">
+    <button type="button" class="gf-chip" [class.activo]="!filtroTipo" (click)="filtroTipo = null">
+      Todos <span>{{ contarServicios(null) }}</span>
+    </button>
+    <button type="button" *ngFor="let t of tiposServicio" class="gf-chip" [class.activo]="filtroTipo === t.codigo" (click)="filtroTipo = t.codigo">
+      {{ t.nombre }} <span>{{ contarServicios(t.codigo) }}</span>
+    </button>
+    <p class="gf-cat-ayuda">
+      Precio base para casa o departamento. Para negocio y empresa el cotizador lo multiplica por el factor de cada tipo de lugar.
+    </p>
+  </div>
+
+  <div class="gf-adm-tabla-wrap">
+    <table class="gf-adm-tabla">
+      <thead>
+        <tr><th>Servicio</th><th>Tipo</th><th class="num">Capacidad</th><th class="num">Precio base (S/)</th><th>En cotizador</th><th></th></tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let p of servicios" [class.inactivo]="!p.activo" [class.editando]="precioCambiado(p)">
+          <td>
+            <span class="gf-cat-nombre">{{ p.nombre }}</span>
+            <span class="gf-cat-desc" *ngIf="p.descripcion">{{ p.descripcion }}</span>
+          </td>
+          <td>{{ nombreTipo(p.tipoServicio) }}</td>
+          <td class="num">{{ p.capacidadBtu ? (p.capacidadBtu | number:'1.0-0') + ' BTU' : 'Cualquiera' }}</td>
+          <td class="num">
+            <ng-container *ngTemplateOutlet="precio; context: { $implicit: p }"></ng-container>
+          </td>
+          <td><ng-container *ngTemplateOutlet="activo; context: { $implicit: p }"></ng-container></td>
+          <td class="acciones">
+            <button type="button" class="btn btn-ghost gf-adm-btn-sm" (click)="editar(p)">
+              <span class="material-icons" aria-hidden="true">edit</span> Editar
+            </button>
+          </td>
+        </tr>
+        <tr *ngIf="!cargando && servicios.length === 0"><td colspan="6" class="vacio">No hay servicios de este tipo.</td></tr>
+        <tr *ngIf="cargando && productos.length === 0"><td colspan="6" class="vacio">Cargando…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ============================== Equipos ============================== -->
+<div class="gf-adm-tarjeta" *ngIf="vista === 'EQUIPO'">
+  <p class="gf-cat-ayuda gf-cat-ayuda--solo">
+    El cotizador recomienda el equipo activo más pequeño que cubra el área del ambiente.
+    Para que un equipo nuevo pueda cotizarse con instalación, agrega también su servicio de instalación con la misma capacidad.
+  </p>
+  <div class="gf-adm-tabla-wrap">
+    <table class="gf-adm-tabla">
+      <thead>
+        <tr><th>Equipo</th><th class="num">Capacidad</th><th class="num">Área máx.</th><th class="num">Stock</th><th class="num">Precio (S/)</th><th>En cotizador</th><th></th></tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let p of equipos" [class.inactivo]="!p.activo" [class.editando]="precioCambiado(p)">
+          <td>
+            <span class="gf-cat-nombre">{{ p.nombre }}</span>
+            <span class="gf-cat-desc" *ngIf="p.descripcion">{{ p.descripcion }}</span>
+          </td>
+          <td class="num">{{ p.capacidadBtu | number:'1.0-0' }} BTU</td>
+          <td class="num">{{ p.areaMaxM2 }} m²</td>
+          <td class="num">{{ p.stock }}</td>
+          <td class="num">
+            <ng-container *ngTemplateOutlet="precio; context: { $implicit: p }"></ng-container>
+          </td>
+          <td><ng-container *ngTemplateOutlet="activo; context: { $implicit: p }"></ng-container></td>
+          <td class="acciones">
+            <button type="button" class="btn btn-ghost gf-adm-btn-sm" (click)="editar(p)">
+              <span class="material-icons" aria-hidden="true">edit</span> Editar
+            </button>
+          </td>
+        </tr>
+        <tr *ngIf="!cargando && equipos.length === 0"><td colspan="7" class="vacio">Todavía no hay equipos.</td></tr>
+        <tr *ngIf="cargando && productos.length === 0"><td colspan="7" class="vacio">Cargando…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Precio editable en la tabla -->
+<ng-template #precio let-p>
+  <span class="gf-cat-precio">
+    <input type="number" min="0.01" step="0.01" class="gf-adm-input" [(ngModel)]="precios[p.id]"
+           (keydown.enter)="guardarPrecio(p)" (keydown.escape)="$event.stopPropagation(); deshacerPrecio(p)"
+           [attr.aria-label]="'Precio de ' + p.nombre" [class.invalido]="!precioValido(p)">
+    <button type="button" class="gf-cat-mini gf-cat-mini--ok" *ngIf="precioCambiado(p)" (click)="guardarPrecio(p)"
+            [disabled]="!precioValido(p) || guardandoId === p.id" title="Guardar precio" aria-label="Guardar precio">
+      <span class="material-icons" aria-hidden="true">check</span>
+    </button>
+    <button type="button" class="gf-cat-mini" *ngIf="precioCambiado(p)" (click)="deshacerPrecio(p)"
+            title="Deshacer" aria-label="Deshacer cambio de precio">
+      <span class="material-icons" aria-hidden="true">undo</span>
+    </button>
+  </span>
+</ng-template>
+
+<!-- Interruptor activo / inactivo -->
+<ng-template #activo let-p>
+  <button type="button" class="gf-switch" role="switch" [attr.aria-checked]="p.activo" [class.on]="p.activo"
+          [disabled]="guardandoId === p.id" (click)="alternarActivo(p)"
+          [attr.aria-label]="(p.activo ? 'Ocultar ' : 'Mostrar ') + p.nombre + ' en el cotizador'">
+    <i></i><span>{{ p.activo ? 'Visible' : 'Oculto' }}</span>
+  </button>
+</ng-template>
+
+<!-- ======================= Formulario agregar / editar ======================= -->
+<div class="gf-adm-modal" *ngIf="formulario as f" (click)="cerrarFormulario()">
+  <form class="gf-adm-modal__panel gf-adm-modal__panel--angosto" role="dialog" aria-modal="true"
+        (click)="$event.stopPropagation()" (ngSubmit)="guardarFormulario()" novalidate>
+    <div class="gf-adm-modal__cabecera">
+      <h2>
+        {{ f.id === 0 ? 'Agregar' : 'Editar' }} {{ f.categoria === 'EQUIPO' ? 'equipo' : 'servicio de mano de obra' }}
+      </h2>
+      <button type="button" class="btn btn-ghost gf-adm-icono" (click)="cerrarFormulario()" aria-label="Cerrar">
+        <span class="material-icons" aria-hidden="true">close</span>
+      </button>
+    </div>
+
+    <div class="gf-cat-form">
+      <label class="gf-campo gf-cat-form__ancho">
+        <span>Nombre</span>
+        <input type="text" name="nombre" [(ngModel)]="f.nombre" maxlength="100" required
+               [placeholder]="f.categoria === 'EQUIPO' ? 'Ej.: Aire acondicionado Gree Inverter 36 000 BTU/h' : 'Ej.: Instalación básica 36 000 BTU'">
+      </label>
+
+      <label class="gf-campo gf-cat-form__ancho">
+        <span>Descripción <small>(se muestra en el cotizador)</small></span>
+        <textarea name="descripcion" rows="3" maxlength="255" [(ngModel)]="f.descripcion"></textarea>
+      </label>
+
+      <label class="gf-campo" *ngIf="f.categoria === 'SERVICIO'">
+        <span>Tipo de servicio</span>
+        <select name="tipoServicio" [(ngModel)]="f.tipoServicio">
+          <option *ngFor="let t of tiposServicio" [value]="t.codigo">{{ t.nombre }}</option>
+        </select>
+      </label>
+
+      <label class="gf-campo">
+        <span>{{ f.categoria === 'EQUIPO' ? 'Precio de venta (S/)' : 'Precio base (S/)' }}</span>
+        <input type="number" name="precio" min="0.01" step="0.01" [(ngModel)]="f.precio" required>
+      </label>
+
+      <label class="gf-campo">
+        <span>Capacidad (BTU/h) <small *ngIf="f.categoria === 'SERVICIO'">(vacío = cualquier equipo)</small></span>
+        <input type="number" name="capacidadBtu" min="1" step="1000" [(ngModel)]="f.capacidadBtu" placeholder="Ej.: 12000">
+      </label>
+
+      <ng-container *ngIf="f.categoria === 'EQUIPO'">
+        <label class="gf-campo">
+          <span>Área máxima (m²)</span>
+          <input type="number" name="areaMaxM2" min="1" step="1" [(ngModel)]="f.areaMaxM2" placeholder="Ej.: 20">
+        </label>
+        <label class="gf-campo">
+          <span>Stock</span>
+          <input type="number" name="stock" min="0" step="1" [(ngModel)]="f.stock">
+        </label>
+      </ng-container>
+
+      <label class="gf-cat-check gf-cat-form__ancho">
+        <input type="checkbox" name="activo" [(ngModel)]="f.activo">
+        Mostrar en el cotizador de la página
+      </label>
+    </div>
+
+    <p class="gf-adm-error" *ngIf="errorFormulario" role="alert">{{ errorFormulario }}</p>
+
+    <div class="gf-cat-form__acciones">
+      <button type="button" class="btn btn-linea" (click)="cerrarFormulario()">Cancelar</button>
+      <button type="submit" class="btn btn-primary btn-marca blueprint" [disabled]="guardandoFormulario">
+        {{ guardandoFormulario ? 'Guardando…' : (f.id === 0 ? 'Agregar' : 'Guardar cambios') }}
+      </button>
+    </div>
+  </form>
+</div>

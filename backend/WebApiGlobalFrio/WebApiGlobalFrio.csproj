@@ -28,6 +28,9 @@
     <None Include="..\..\database\BD_GLOBALFRIO.sql" Link="database\BD_GLOBALFRIO.sql">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Include="..\..\database\BD_GLOBALFRIO_ADMIN.sql" Link="database\BD_GLOBALFRIO_ADMIN.sql">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 
 </Project>

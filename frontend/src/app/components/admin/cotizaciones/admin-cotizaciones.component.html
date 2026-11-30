@@ -1,0 +1,166 @@
+<div class="gf-adm-encabezado">
+  <div>
+    <h1 class="gf-adm-titulo">Cotizaciones</h1>
+    <p class="gf-adm-subtitulo">Las que hicieron los clientes en la página. Ábrelas para ver el documento y aprobarlas o rechazarlas.</p>
+  </div>
+  <button type="button" class="btn btn-linea gf-adm-btn-sm" (click)="cargar()" [disabled]="cargando">
+    <span class="material-icons" aria-hidden="true">refresh</span> Actualizar
+  </button>
+</div>
+
+<!-- Resumen por estado (también sirve de filtro) -->
+<div class="gf-adm-resumen">
+  <button type="button" class="gf-adm-kpi" [class.activo]="filtroEstado === null" (click)="filtroEstado = null">
+    <span class="gf-adm-kpi__etiqueta">Todas</span>
+    <span class="gf-adm-kpi__valor">{{ cotizaciones.length }}</span>
+  </button>
+  <button type="button" *ngFor="let e of estados" class="gf-adm-kpi gf-adm-kpi--{{ e.codigo | lowercase }}"
+          [class.activo]="filtroEstado === e.codigo" (click)="filtrar(e.codigo)">
+    <span class="gf-adm-kpi__etiqueta"><i class="gf-punto"></i>{{ e.nombre }}s</span>
+    <span class="gf-adm-kpi__valor">{{ contar(e.codigo) }}</span>
+    <span class="gf-adm-kpi__extra" *ngIf="e.codigo === 'APROBADA'">S/ {{ montoAprobado | number:'1.2-2' }}</span>
+  </button>
+</div>
+
+<div class="gf-adm-tarjeta">
+  <div class="gf-adm-herramientas">
+    <label class="gf-adm-buscar">
+      <span class="material-icons" aria-hidden="true">search</span>
+      <input type="search" [(ngModel)]="texto" placeholder="Buscar por código, servicio, lugar o zona" aria-label="Buscar cotización">
+    </label>
+    <span class="gf-adm-contador">{{ filtradas.length }} de {{ cotizaciones.length }}</span>
+  </div>
+
+  <p class="gf-adm-error" *ngIf="error" role="alert">{{ error }}</p>
+  <p class="gf-adm-ok" *ngIf="mensajeLista" role="status">{{ mensajeLista }}</p>
+
+  <div class="gf-adm-tabla-wrap">
+    <table class="gf-adm-tabla">
+      <thead>
+        <tr>
+          <th>Código</th><th>Fecha</th><th>Servicio</th><th>Lugar</th><th>Zona</th>
+          <th class="num">Total</th><th>Estado</th><th><span class="visually-hidden">Acciones</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let c of filtradas" (click)="abrir(c)" class="clicable">
+          <td class="codigo">{{ c.codigo }}</td>
+          <td class="nowrap">{{ c.fecha | date:'dd/MM/yyyy HH:mm' }}</td>
+          <td>{{ c.tipoServicio }}</td>
+          <td>{{ c.tipoCliente }}</td>
+          <td>{{ c.zona }}</td>
+          <td class="num">S/ {{ c.total | number:'1.2-2' }}</td>
+          <td><span class="gf-estado gf-estado--{{ (c.estado ?? 'PENDIENTE') | lowercase }}"><i class="gf-punto"></i>{{ nombreEstado(c.estado) }}</span></td>
+          <td class="acciones">
+            <button type="button" class="btn btn-ghost gf-adm-btn-sm" (click)="$event.stopPropagation(); abrir(c)">
+              <span class="material-icons" aria-hidden="true">description</span> Ver
+            </button>
+            <button type="button" class="btn btn-ghost gf-adm-icono gf-adm-borrar" (click)="$event.stopPropagation(); pedirEliminar(c)"
+                    [title]="'Eliminar ' + c.codigo" [attr.aria-label]="'Eliminar la cotización ' + c.codigo">
+              <span class="material-icons" aria-hidden="true">delete</span>
+            </button>
+          </td>
+        </tr>
+        <tr *ngIf="!cargando && filtradas.length === 0">
+          <td colspan="8" class="vacio">
+            {{ cotizaciones.length === 0 ? 'Todavía no hay cotizaciones.' : 'Ninguna cotización coincide con el filtro.' }}
+          </td>
+        </tr>
+        <tr *ngIf="cargando && cotizaciones.length === 0">
+          <td colspan="8" class="vacio">Cargando…</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Documento de la cotización y cambio de estado -->
+<div class="gf-adm-modal" *ngIf="seleccionada" (click)="cerrar()">
+  <div class="gf-adm-modal__panel" role="dialog" aria-modal="true" [attr.aria-label]="'Cotización ' + seleccionada.codigo"
+       (click)="$event.stopPropagation()">
+    <div class="gf-adm-modal__cabecera">
+      <div>
+        <h2>Cotización {{ seleccionada.codigo }}</h2>
+        <span class="gf-estado gf-estado--{{ (seleccionada.estado ?? 'PENDIENTE') | lowercase }}"><i class="gf-punto"></i>{{ nombreEstado(seleccionada.estado) }}</span>
+      </div>
+      <button type="button" class="btn btn-ghost gf-adm-icono" (click)="cerrar()" aria-label="Cerrar">
+        <span class="material-icons" aria-hidden="true">close</span>
+      </button>
+    </div>
+
+    <div class="gf-adm-modal__cuerpo">
+      <!-- Documento (el mismo que descarga el cliente) -->
+      <section class="gf-doc" aria-label="Documento de la cotización">
+        <app-documento-cotizacion *ngIf="seleccionada.lineas.length; else sinDoc"
+                                  [cotizacion]="seleccionada"></app-documento-cotizacion>
+        <ng-template #sinDoc>
+          <p class="gf-doc__cargando">
+            {{ !detalleCargado ? 'Cargando documento…'
+               : errorDetalle ? 'No se pudo cargar el documento.'
+               : 'Esta cotización no tiene equipos ni servicios registrados, así que no tiene documento.' }}
+          </p>
+        </ng-template>
+      </section>
+
+      <!-- Estado -->
+      <aside class="gf-adm-estado">
+        <h3>Estado</h3>
+        <div class="gf-adm-estado__opciones" role="radiogroup" aria-label="Estado de la cotización">
+          <label *ngFor="let e of estados" class="gf-adm-estado__opcion gf-adm-estado__opcion--{{ e.codigo | lowercase }}"
+                 [class.elegida]="nuevoEstado === e.codigo">
+            <input type="radio" name="estado" [value]="e.codigo" [(ngModel)]="nuevoEstado">
+            <i class="gf-punto"></i>{{ e.nombre }}
+          </label>
+        </div>
+
+        <label class="gf-campo">
+          <span>Observación <small>(opcional, solo la ve el equipo)</small></span>
+          <textarea rows="4" maxlength="500" [(ngModel)]="observacion"
+                    placeholder="Ej.: El cliente confirmó por WhatsApp; visita el lunes."></textarea>
+        </label>
+
+        <p class="gf-adm-error" *ngIf="errorDetalle" role="alert">{{ errorDetalle }}</p>
+        <p class="gf-adm-ok" *ngIf="mensaje" role="status">{{ mensaje }}</p>
+
+        <button type="button" class="btn btn-primary btn-marca blueprint" (click)="guardarEstado()"
+                [disabled]="!hayCambios || guardando">
+          {{ guardando ? 'Guardando…' : 'Guardar estado' }}
+        </button>
+        <button type="button" class="btn btn-linea" (click)="descargarPdf()" [disabled]="!seleccionada.lineas.length">
+          <span class="material-icons" aria-hidden="true">picture_as_pdf</span> Descargar PDF
+        </button>
+
+        <p class="gf-adm-estado__nota" *ngIf="seleccionada.fechaEstado">
+          Último cambio: {{ seleccionada.fechaEstado | date:'dd/MM/yyyy HH:mm' }}
+          <ng-container *ngIf="seleccionada.actualizadoPor"> por {{ seleccionada.actualizadoPor }}</ng-container>
+        </p>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- Confirmación para eliminar -->
+<div class="gf-adm-modal gf-adm-modal--confirmar" *ngIf="porEliminar" (click)="cancelarEliminar()">
+  <div class="gf-adm-modal__panel gf-adm-confirmar" role="alertdialog" aria-modal="true"
+       aria-labelledby="titulo-eliminar" (click)="$event.stopPropagation()">
+    <span class="gf-adm-confirmar__icono material-icons" aria-hidden="true">delete_forever</span>
+    <h2 id="titulo-eliminar">¿Eliminar la cotización {{ porEliminar.codigo }}?</h2>
+    <p>
+      {{ porEliminar.tipoServicio }} · {{ porEliminar.tipoCliente }} · {{ porEliminar.zona }} ·
+      <strong>S/ {{ porEliminar.total | number:'1.2-2' }}</strong>
+    </p>
+    <p class="gf-adm-confirmar__aviso">Se borrará con su detalle y no se podrá recuperar.</p>
+    <p class="gf-adm-error" *ngIf="errorEliminar" role="alert">{{ errorEliminar }}</p>
+    <div class="gf-adm-confirmar__acciones">
+      <button type="button" class="btn btn-linea" (click)="cancelarEliminar()" [disabled]="eliminando">Cancelar</button>
+      <button type="button" class="btn gf-adm-btn-peligro" (click)="confirmarEliminar()" [disabled]="eliminando">
+        {{ eliminando ? 'Eliminando…' : 'Sí, eliminar' }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Copia para imprimir / guardar como PDF -->
+<div class="gf-cot-print" *ngIf="seleccionada?.lineas?.length">
+  <app-documento-cotizacion [cotizacion]="seleccionada!" [mostrarEstado]="true"></app-documento-cotizacion>
+</div>

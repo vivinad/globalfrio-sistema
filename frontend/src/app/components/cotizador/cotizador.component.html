@@ -37,15 +37,20 @@
 
       <!-- PASO 1: tipo de servicio -->
       <div *ngIf="paso === 1">
-        <h3 class="gf-cot__pregunta">¿Qué necesitas?</h3>
+        <h3 class="gf-cot__pregunta">{{ agregandoServicio ? '¿Qué otro servicio quieres agregar?' : '¿Qué necesitas?' }}</h3>
         <div class="gf-cot__opciones">
           <button type="button" class="gf-cot__opcion"
                   *ngFor="let op of catalogo.tiposServicio"
                   [class.elegida]="tipoServicio?.codigo === op.codigo"
+                  [disabled]="yaAgregado(op.codigo)"
                   (click)="elegirServicio(op)">
+            <span class="gf-cot__badge" *ngIf="yaAgregado(op.codigo)">Ya agregado</span>
             <strong>{{ op.nombre }}</strong>
             <span>{{ op.descripcion }}</span>
           </button>
+        </div>
+        <div class="gf-actions gf-cot__nav" *ngIf="agregandoServicio">
+          <button type="button" class="btn btn-ghost" (click)="cancelarAgregar()">← Volver a mi cotización</button>
         </div>
       </div>
 
@@ -72,6 +77,15 @@
           {{ tipoServicio?.nombre }} · {{ tipoCliente?.nombre }}
         </h3>
 
+        <!-- Servicios que ya están en la cotización -->
+        <div class="gf-cot__sumados" *ngIf="agregandoServicio">
+          <span class="gf-cot__sumados-titulo">Ya en tu cotización:</span>
+          <span class="gf-cot__sumado" *ngFor="let b of bloques">
+            {{ resumenBloque(b) }}
+            <button type="button" (click)="quitarBloque(b)" [attr.aria-label]="'Quitar ' + b.tipoServicio.nombre" title="Quitar">✕</button>
+          </span>
+        </div>
+
         <!-- Instalación: área → equipo recomendado -->
         <ng-container *ngIf="esInstalacion">
           <label class="gf-cot__label" for="area">¿Cuántos m² tiene el ambiente?</label>
@@ -80,7 +94,7 @@
                    placeholder="Ej. 18" [(ngModel)]="areaM2" (keyup.enter)="recomendar()">
             <button type="button" class="btn btn-primary btn-marca" (click)="recomendar()">Recomendar equipo</button>
           </div>
-          <p class="gf-cot__nota" *ngIf="recomendacion">{{ recomendacion.mensaje }}</p>
+          <p class="gf-cot__nota" *ngIf="recomendacion?.equipo">{{ recomendacion?.mensaje }}</p>
 
           <p class="gf-cot__label">Elige tu equipo</p>
           <div class="gf-cot__equipos">
@@ -143,7 +157,7 @@
         </select>
 
         <div class="gf-actions gf-cot__nav">
-          <button type="button" class="btn btn-ghost" (click)="paso = 2">← Volver</button>
+          <button type="button" class="btn btn-ghost" (click)="paso = agregandoServicio ? 1 : 2">← Volver</button>
           <button type="button" class="btn btn-primary btn-marca blueprint"
                   [disabled]="!puedeVerPrecio || cargando" (click)="verPrecio()">
             <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
@@ -182,8 +196,19 @@
         </dl>
         <p class="gf-cot__nota">Precios en soles con IGV incluido. Es un precio estimado: el técnico lo confirma en la visita.</p>
 
+        <!-- Seguir cotizando: suma otro servicio a esta misma cotización -->
+        <div class="gf-cot__agregar" *ngIf="puedeAgregarServicio">
+          <div>
+            <strong>¿Necesitas algo más?</strong>
+            <span>Agrega otro servicio a esta misma cotización: un solo código, un solo PDF y el traslado se cobra una vez.</span>
+          </div>
+          <button type="button" class="btn btn-linea" [disabled]="cargando" (click)="agregarOtroServicio()">
+            + Seguir cotizando
+          </button>
+        </div>
+
         <div class="gf-actions gf-cot__nav">
-          <button type="button" class="btn btn-ghost" (click)="paso = 3">← Modificar</button>
+          <button type="button" class="btn btn-ghost" (click)="modificar()">← Modificar</button>
           <button type="button" class="btn btn-secondary" [disabled]="cargando" (click)="descargarPdf()">Descargar PDF</button>
           <button type="button" class="btn btn-primary btn-marca blueprint" [disabled]="cargando" (click)="continuarWhatsapp()">
             <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
@@ -196,39 +221,27 @@
   </div>
 </div>
 
-<!-- Documento para imprimir / guardar como PDF (RF05). Solo se ve al imprimir. -->
-<div class="gf-cot-print" *ngIf="guardada">
-  <div class="gf-cot-print__cabecera">
-    <img src="assets/logo.png" alt="Global Frío" width="70" height="70">
-    <div>
-      <h1>Global Frío</h1>
-      <p>{{ configService.empresa.claim }}</p>
-      <p>WhatsApp {{ configService.contacto.telefonoVisible }} · {{ configService.ubicacion.direccion }}</p>
+<!-- Aviso: ningún equipo cubre el área → asesoría por WhatsApp -->
+<div class="gf-cot-aviso" *ngIf="avisoAreaGrande && (cotizadorModal.visible$ | async)" (click)="cerrarAvisoArea()">
+  <div class="gf-cot-aviso__panel" role="alertdialog" aria-modal="true"
+       aria-labelledby="gf-cot-aviso-titulo" aria-describedby="gf-cot-aviso-texto"
+       (click)="$event.stopPropagation()">
+    <button type="button" class="gf-cot-aviso__volver" (click)="cerrarAvisoArea()" aria-label="Volver al cotizador" title="Volver">
+      <span class="material-icons" aria-hidden="true">arrow_back</span>
+    </button>
+    <span class="gf-cot-aviso__icono material-icons" aria-hidden="true">support_agent</span>
+    <h3 id="gf-cot-aviso-titulo">Tu ambiente necesita una evaluación</h3>
+    <p id="gf-cot-aviso-texto">{{ avisoAreaGrande }}</p>
+    <div class="gf-cot-aviso__acciones">
+      <a class="btn btn-primary btn-marca blueprint gf-cot-aviso__wsp" [href]="enlaceWhatsappAreaGrande"
+         target="_blank" rel="noopener noreferrer" (click)="cerrarAvisoArea()">
+        Escribir por WhatsApp
+      </a>
     </div>
   </div>
-  <h2>Cotización {{ guardada.codigo }}</h2>
-  <p>Fecha: {{ guardada.fecha | date:'dd/MM/yyyy HH:mm' }}</p>
-  <p>Servicio: {{ guardada.tipoServicio }} · Lugar: {{ guardada.tipoCliente }} · Zona: {{ guardada.zona }}
-    <ng-container *ngIf="guardada.areaM2"> · Ambiente: {{ guardada.areaM2 }} m²</ng-container>
-  </p>
-  <table>
-    <thead><tr><th>Detalle</th><th>Cant.</th><th>P. unit. (S/)</th><th>Subtotal (S/)</th></tr></thead>
-    <tbody>
-      <tr *ngFor="let l of guardada.lineas">
-        <td>{{ l.nombre }}</td><td>{{ l.cantidad }}</td>
-        <td>{{ l.precioUnitario | number:'1.2-2' }}</td><td>{{ l.subtotal | number:'1.2-2' }}</td>
-      </tr>
-    </tbody>
-  </table>
-  <table class="gf-cot-print__totales">
-    <tr><td>Equipos</td><td>S/ {{ guardada.subtotalEquipos | number:'1.2-2' }}</td></tr>
-    <tr><td>Mano de obra</td><td>S/ {{ guardada.subtotalManoObra | number:'1.2-2' }}</td></tr>
-    <tr><td>Traslado</td><td>S/ {{ guardada.costoTraslado | number:'1.2-2' }}</td></tr>
-    <tr><th>Total estimado</th><th>S/ {{ guardada.total | number:'1.2-2' }}</th></tr>
-  </table>
-  <p class="gf-cot-print__nota">
-    Precios en soles con IGV incluido. Precio estimado sujeto a confirmación en la visita técnica.
-    Para concretar tu servicio escríbenos por WhatsApp al {{ configService.contacto.telefonoVisible }}
-    indicando el código {{ guardada.codigo }}.
-  </p>
+</div>
+
+<!-- Documento para imprimir / guardar como PDF (RF05). Solo se ve al imprimir. -->
+<div class="gf-cot-print" *ngIf="guardada">
+  <app-documento-cotizacion [cotizacion]="guardada"></app-documento-cotizacion>
 </div>

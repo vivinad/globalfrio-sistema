@@ -43,12 +43,17 @@ export interface ItemCotizacion {
   cantidad: number;
 }
 
-export interface CotizacionRequest {
+/** Un servicio dentro de la cotización (una cotización puede combinar varios). */
+export interface BloqueServicio {
   tipoServicio: string;
-  tipoCliente: string;
-  zonaId: number;
   areaM2: number | null;
   items: ItemCotizacion[];
+}
+
+export interface CotizacionRequest {
+  tipoCliente: string;
+  zonaId: number;
+  servicios: BloqueServicio[];
 }
 
 export interface LineaCotizacion {
@@ -74,4 +79,10 @@ export interface CotizacionResponse {
   subtotalManoObra: number;
   costoTraslado: number;
   total: number;
+  /** PENDIENTE | APROBADA | RECHAZADA (null mientras no se guarda). */
+  estado?: string | null;
+  /** Solo en el panel administrativo. */
+  observacion?: string | null;
+  fechaEstado?: string | null;
+  actualizadoPor?: string | null;
 }
