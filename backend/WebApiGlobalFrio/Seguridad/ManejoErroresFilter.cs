@@ -26,7 +26,9 @@ namespace WebApiGlobalFrio.Seguridad
 
             if (context.Exception is Service.NegocioException negocio)
             {
-                status = negocio.noEncontrado ? StatusCodes.Status404NotFound : StatusCodes.Status400BadRequest;
+                status = negocio.noAutorizado ? StatusCodes.Status401Unauthorized
+                       : negocio.noEncontrado ? StatusCodes.Status404NotFound
+                       : StatusCodes.Status400BadRequest;
                 mensaje = negocio.Message;
             }
             else if (context.Exception is SqlException)

@@ -26,6 +26,9 @@ namespace WebApiGlobalFrio
             IMapper mapper = mappingConfig.CreateMapper();
             services.AddSingleton(mapper);
 
+            // Token de sesión del panel administrativo (una sola clave de firma para toda la API).
+            services.AddSingleton<Seguridad.TokenAdmin>();
+
             // Los errores de negocio y de base de datos se responden con un mensaje claro para la página.
             services.AddControllers(options =>
             {
@@ -47,6 +50,20 @@ namespace WebApiGlobalFrio
                     Description = "API de la página de Global Frío: contenido de la página de inicio y cotizador en línea. "
                                 + "Curso Diseño y Arquitectura de Software - UPN."
                 });
+
+                // Botón "Authorize" para probar las rutas del panel: pegar el token que devuelve /api/admin/login.
+                var bearer = new OpenApiSecurityScheme
+                {
+                    Name = "Authorization",
+                    In = ParameterLocation.Header,
+                    Type = SecuritySchemeType.Http,
+                    Scheme = "bearer",
+                    BearerFormat = "JWT",
+                    Description = "Token de /api/admin/login",
+                    Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+                };
+                c.AddSecurityDefinition("Bearer", bearer);
+                c.AddSecurityRequirement(new OpenApiSecurityRequirement { { bearer, new string[0] } });
             });
         }
 

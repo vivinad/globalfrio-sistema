@@ -29,6 +29,9 @@ namespace WebApiGlobalFrio
             CreateMap<CotizacionBE, CotizacionResponseDTO>()
                 .ForMember(d => d.lineas, o => o.MapFrom(s => s.detalles));
 
+            // Panel administrativo
+            CreateMap<ProductoBE, ProductoAdminDTO>();
+
             // Estado de la conexión
             CreateMap<EstadoBdBE, EstadoBdDTO>()
                 .ForMember(d => d.conectado, o => o.Ignore());

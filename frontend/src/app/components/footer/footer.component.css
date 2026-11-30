@@ -76,6 +76,14 @@
   color: var(--gf-text-mute);
   margin: 0;
 }
+.gf-copy__admin {
+  color: var(--gf-text-mute);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.gf-copy__admin:hover {
+  color: var(--gf-text);
+}
 
 @media (max-width: 1000px) {
   .gf-footer__inner {

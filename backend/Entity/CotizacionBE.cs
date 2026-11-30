@@ -24,6 +24,10 @@ namespace Entity
         public decimal subtotalManoObra { get; set; }
         public decimal costoTraslado { get; set; }
         public decimal total { get; set; }
+        public string estado { get; set; }          // PENDIENTE | APROBADA | RECHAZADA
+        public string observacion { get; set; }     // nota del administrador
+        public DateTime? fechaEstado { get; set; }  // último cambio de estado
+        public string actualizadoPor { get; set; }  // usuario administrador que hizo el cambio
         public List<DetalleCotizacionBE> detalles { get; set; } = new List<DetalleCotizacionBE>();
     }
 }

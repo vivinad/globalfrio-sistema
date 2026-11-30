@@ -1,21 +1,2 @@
-<!-- Cabecera institucional -->
-<app-header></app-header>
-
-<!-- Contenido principal estructurado -->
-<main>
-  <app-hero></app-hero>
-  <app-servicios></app-servicios>
-  <app-trabajos></app-trabajos>
-  <app-mantenimiento></app-mantenimiento>
-  <app-ubicacion></app-ubicacion>
-</main>
-
-<!-- Pie de página -->
-<app-footer></app-footer>
-
-<!-- Diálogo modal de contacto reactivo -->
-<app-modal></app-modal>
-
-<!-- Modal del cotizador en línea -->
-<app-cotizador></app-cotizador>
-
+<!-- Página pública (/) o panel administrativo (/admin), según la ruta -->
+<router-outlet></router-outlet>

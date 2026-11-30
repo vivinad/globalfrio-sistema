@@ -14,7 +14,7 @@ Proyecto del curso **Diseño y Arquitectura de Software** (UPN). Es la página w
 |---|---|---|
 | `frontend/` | Angular 18 (HTML, CSS y TypeScript) | La página y el cotizador. |
 | `backend/` | C# con ASP.NET Core 8, Dapper y AutoMapper | La API REST, dividida en capas (ver abajo). |
-| `database/` | SQL Server | `BD_GLOBALFRIO.sql`: 9 tablas, datos iniciales y procedimientos almacenados. |
+| `database/` | SQL Server | `BD_GLOBALFRIO.sql`: 9 tablas, datos iniciales y procedimientos almacenados. `BD_GLOBALFRIO_ADMIN.sql`: panel administrativo (estados de la cotización, tabla `usuario_admin` y sus procedimientos). |
 
 ### Capas del backend (`backend/GlobalFrio.sln`)
 
@@ -47,6 +47,8 @@ dotnet run
 También se puede abrir `backend\GlobalFrio.sln` en Visual Studio y presionar **F5**.
 
 **La primera vez, la API crea sola la base `globalfrio_db`** en LocalDB, con sus tablas, datos y procedimientos, ejecutando `database/BD_GLOBALFRIO.sql`. No hace falta abrir SSMS. Si la base ya existe, no la toca.
+
+**En cada inicio aplica `database/BD_GLOBALFRIO_ADMIN.sql`**, que solo agrega lo que falta (no borra datos). En una base creada con la versión anterior, los estados se convierten así: GENERADA y CONTACTADO → PENDIENTE, ACEPTADA → APROBADA, DESCARTADA → RECHAZADA.
 
 Con la API en marcha:
 
@@ -81,6 +83,25 @@ Abre http://localhost:4200.
 | POST | `/api/cotizador/cotizaciones` | Guarda la cotización y devuelve su código (RF04). | `usp_cotizacion_insert`, `usp_detalle_cotizacion_insert` |
 | GET | `/api/cotizador/cotizaciones/{codigo}` | Consulta una cotización guardada (RF05). | `usp_cotizacion_get` |
 | GET | `/api/estado/bd` | Comprueba la conexión con la base de datos. | `usp_estado_bd` |
+
+### Panel administrativo (`/api/admin`)
+
+Todas las rutas, salvo `login`, piden la cabecera `Authorization: Bearer {token}` (en Swagger: botón **Authorize**).
+
+| Método | Ruta | Para qué sirve | Procedimiento |
+|---|---|---|---|
+| POST | `/api/admin/login` | Ingreso: devuelve el token de sesión (8 horas). | `usp_admin_get` |
+| GET | `/api/admin/cotizaciones?estado=&texto=` | Cotizaciones realizadas, de la más reciente a la más antigua. | `usp_cotizacion_admin_list` |
+| GET | `/api/admin/cotizaciones/{codigo}` | Documento de la cotización con su estado y nota interna. | `usp_cotizacion_get` |
+| PUT | `/api/admin/cotizaciones/{codigo}/estado` | Cambia el estado: PENDIENTE, APROBADA o RECHAZADA. | `usp_cotizacion_estado_update` |
+| GET | `/api/admin/productos` | Equipos y servicios (mano de obra), activos e inactivos. | `usp_producto_admin_list` |
+| POST | `/api/admin/productos` | Agrega un equipo o servicio. | `usp_producto_insert` |
+| PUT | `/api/admin/productos/{id}` | Cambia precio, datos o visibilidad en el cotizador. | `usp_producto_update` |
+
+**Ingreso:** http://localhost:4200/admin/login (también hay un enlace "Acceso administrativo" en el pie de página).
+La primera vez, la API crea el usuario de `Admin:UsuarioInicial` / `Admin:ClaveInicial` de `appsettings.json`
+(por defecto `admin` / `GlobalFrio2026`). **Cambia esa clave antes de publicar el sistema.** Las claves se guardan cifradas con PBKDF2.
+Si `Admin:ClaveToken` está vacío, la clave que firma los tokens se genera al iniciar la API y las sesiones se cierran al reiniciarla.
 
 **Fórmula del total:** equipos + (precio base del servicio × factor del tipo de cliente) + traslado de la zona.
 

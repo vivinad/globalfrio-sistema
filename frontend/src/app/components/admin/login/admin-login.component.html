@@ -1,0 +1,38 @@
+<main class="gf-login">
+  <form class="gf-login__panel blueprint" (ngSubmit)="ingresar()" novalidate>
+    <a class="gf-login__marca" routerLink="/">
+      <img src="assets/logo.png" alt="" width="48" height="48">
+      <span>
+        <span class="gf-login__nombre">GLOBAL FRÍO</span>
+        <span class="gf-login__tag">Panel administrativo</span>
+      </span>
+    </a>
+
+    <h1 class="gf-login__titulo">Ingresa a tu cuenta</h1>
+    <p class="gf-login__texto">Revisa las cotizaciones, cambia su estado y actualiza precios y equipos.</p>
+
+    <label class="gf-campo">
+      <span>Usuario</span>
+      <input type="text" name="usuario" [(ngModel)]="usuario" autocomplete="username" autofocus required>
+    </label>
+
+    <label class="gf-campo">
+      <span>Clave</span>
+      <span class="gf-campo__con-boton">
+        <input [type]="verClave ? 'text' : 'password'" name="clave" [(ngModel)]="clave" autocomplete="current-password" required>
+        <button type="button" class="gf-campo__ojo" (click)="verClave = !verClave"
+                [attr.aria-label]="verClave ? 'Ocultar clave' : 'Mostrar clave'">
+          <span class="material-icons" aria-hidden="true">{{ verClave ? 'visibility_off' : 'visibility' }}</span>
+        </button>
+      </span>
+    </label>
+
+    <p class="gf-login__error" *ngIf="error" role="alert">{{ error }}</p>
+
+    <button type="submit" class="btn btn-primary btn-marca blueprint gf-login__boton" [disabled]="cargando">
+      {{ cargando ? 'Ingresando…' : 'Ingresar' }}
+    </button>
+
+    <a class="gf-login__volver" routerLink="/">← Volver a la página</a>
+  </form>
+</main>

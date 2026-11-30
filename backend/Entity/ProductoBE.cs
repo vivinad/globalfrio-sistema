@@ -16,5 +16,7 @@ namespace Entity
         public int? capacidadBtu { get; set; }
         public int? areaMaxM2 { get; set; }
         public string tipoServicio { get; set; } // código del tipo de servicio (solo servicios)
+        public int stock { get; set; }           // solo lo usa el panel administrativo
+        public bool activo { get; set; }         // solo lo usa el panel administrativo
     }
 }

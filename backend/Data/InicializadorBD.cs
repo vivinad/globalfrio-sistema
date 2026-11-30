@@ -40,21 +40,39 @@ namespace Data
                     }
                 }
 
-                if (!File.Exists(rutaScript))
-                {
-                    throw new FileNotFoundException("No se encontró el script de la base de datos", rutaScript);
-                }
-
-                foreach (string bloque in separarPorGo(File.ReadAllText(rutaScript, Encoding.UTF8)))
-                {
-                    using (var comando = new SqlCommand(bloque, sqlCn))
-                    {
-                        comando.CommandTimeout = 120;
-                        comando.ExecuteNonQuery();
-                    }
-                }
+                ejecutarScript(sqlCn, rutaScript);
             }
             return true;
+        }
+
+        /// <summary>
+        /// Ejecuta un script de actualización que se puede correr varias veces (solo agrega lo que falta),
+        /// como database/BD_GLOBALFRIO_ADMIN.sql. Se llama en cada inicio de la API.
+        /// </summary>
+        public void aplicarActualizacion(string rutaScript)
+        {
+            using (SqlConnection sqlCn = new SqlConnection(this.cnBD))
+            {
+                sqlCn.Open();
+                ejecutarScript(sqlCn, rutaScript);
+            }
+        }
+
+        private static void ejecutarScript(SqlConnection sqlCn, string rutaScript)
+        {
+            if (!File.Exists(rutaScript))
+            {
+                throw new FileNotFoundException("No se encontró el script de la base de datos", rutaScript);
+            }
+
+            foreach (string bloque in separarPorGo(File.ReadAllText(rutaScript, Encoding.UTF8)))
+            {
+                using (var comando = new SqlCommand(bloque, sqlCn))
+                {
+                    comando.CommandTimeout = 120;
+                    comando.ExecuteNonQuery();
+                }
+            }
         }
 
         /// <summary>

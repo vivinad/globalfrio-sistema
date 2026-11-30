@@ -21,5 +21,9 @@ namespace DTO
         public decimal subtotalManoObra { get; set; }
         public decimal costoTraslado { get; set; }
         public decimal total { get; set; }
+        public string estado { get; set; }
+        public string observacion { get; set; }
+        public DateTime? fechaEstado { get; set; }
+        public string actualizadoPor { get; set; }
     }
 }

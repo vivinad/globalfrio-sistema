@@ -61,11 +61,13 @@ namespace Service
 
             if (equipos.Count == 0)
             {
+                // El área máxima depende de los equipos activos del catálogo (el panel puede agregar más grandes).
+                int areaMaxima = objData.listarEquipos().Select(e => e.areaMaxM2 ?? 0).DefaultIfEmpty(0).Max();
                 return new DTO.RecomendacionEquipoDTO
                 {
                     areaM2 = areaM2,
                     equipo = null,
-                    mensaje = "Para ambientes de más de 40 m² se recomienda más de un equipo o una visita técnica. Escríbenos por WhatsApp."
+                    mensaje = "Para ambientes de más de " + areaMaxima + " m² se recomienda más de un equipo o una visita técnica. Escríbenos por WhatsApp."
                 };
             }
 
@@ -108,17 +110,23 @@ namespace Service
             {
                 throw new NegocioException("No existe la cotización " + codigo, noEncontrado: true);
             }
+            // La consulta pública muestra el estado, pero no las notas internas del panel administrativo.
+            cotizacion.observacion = null;
+            cotizacion.actualizadoPor = null;
             return mapper.Map<DTO.CotizacionResponseDTO>(cotizacion);
         }
 
         // ------------------------------------------------------------------ cálculo
 
+        /// <summary>
+        /// Arma la cotización. Puede combinar varios servicios (un bloque por tipo de servicio):
+        /// cada bloque suma sus equipos y servicios; el traslado se cobra una sola vez.
+        /// </summary>
         private Entity.CotizacionBE armarCotizacion(DTO.CotizacionRequestDTO request)
         {
-            validar(request);
+            List<DTO.BloqueServicioDTO> bloques = validar(request);
             objData = new Data.CotizadorDA(this.cnBD);
 
-            Entity.TipoServicioBE tipoServicio = buscarTipoServicio(request.tipoServicio);
             Entity.TipoClienteBE tipoCliente = objData.obtenerTipoCliente(request.tipoCliente)
                 ?? throw new NegocioException("Tipo de lugar no válido: " + request.tipoCliente);
             Entity.ZonaBE zona = objData.obtenerZona(request.zonaId)
@@ -126,73 +134,87 @@ namespace Service
 
             var cotizacion = new Entity.CotizacionBE
             {
-                tipoServicioId = tipoServicio.id,
-                tipoServicio = tipoServicio.nombre,
                 tipoClienteId = tipoCliente.id,
                 tipoCliente = tipoCliente.nombre,
                 factorPrecio = tipoCliente.factorPrecio,
                 zonaId = zona.id,
-                zona = zona.nombre,
-                areaM2 = request.areaM2
+                zona = zona.nombre
             };
 
-            if (request.areaM2.HasValue)
-            {
-                DTO.RecomendacionEquipoDTO recomendacion = recomendarEquipo(request.areaM2.Value);
-                cotizacion.btuRecomendado = recomendacion.equipo?.capacidadBtu;
-            }
-
+            var nombres = new List<string>();
             decimal subtotalEquipos = 0m;
             decimal subtotalManoObra = 0m;
 
-            foreach (DTO.ItemCotizacionDTO item in request.items)
+            foreach (DTO.BloqueServicioDTO bloque in bloques)
             {
-                Entity.ProductoBE producto = objData.obtenerProducto(item.productoId)
-                    ?? throw new NegocioException("El producto " + item.productoId + " no está disponible");
+                Entity.TipoServicioBE tipoServicio = buscarTipoServicio(bloque.tipoServicio);
+                objData = new Data.CotizadorDA(this.cnBD);
+                nombres.Add(tipoServicio.nombre);
 
-                decimal precioUnitario;
-                if (producto.categoria == EQUIPO)
+                // La cabecera guarda el primer servicio; el nombre combinado se arma con todos.
+                if (cotizacion.tipoServicioId == 0)
                 {
-                    if (tipoServicio.codigo != INSTALACION)
+                    cotizacion.tipoServicioId = tipoServicio.id;
+                }
+
+                // El área del ambiente es la de la instalación (define el equipo recomendado).
+                if (bloque.areaM2.HasValue && cotizacion.areaM2 == null)
+                {
+                    cotizacion.areaM2 = bloque.areaM2;
+                    DTO.RecomendacionEquipoDTO recomendacion = recomendarEquipo(bloque.areaM2.Value);
+                    cotizacion.btuRecomendado = recomendacion.equipo?.capacidadBtu;
+                }
+
+                foreach (DTO.ItemCotizacionDTO item in bloque.items)
+                {
+                    Entity.ProductoBE producto = objData.obtenerProducto(item.productoId)
+                        ?? throw new NegocioException("El producto " + item.productoId + " no está disponible");
+
+                    decimal precioUnitario;
+                    if (producto.categoria == EQUIPO)
                     {
-                        throw new NegocioException("Los equipos se cotizan junto con el servicio de instalación");
+                        if (tipoServicio.codigo != INSTALACION)
+                        {
+                            throw new NegocioException("Los equipos se cotizan junto con el servicio de instalación");
+                        }
+                        precioUnitario = producto.precio;
                     }
-                    precioUnitario = producto.precio;
-                }
-                else if (producto.categoria == SERVICIO)
-                {
-                    if (producto.tipoServicio != tipoServicio.codigo)
+                    else if (producto.categoria == SERVICIO)
                     {
-                        throw new NegocioException("El servicio \"" + producto.nombre + "\" no corresponde a " + tipoServicio.nombre);
+                        if (producto.tipoServicio != tipoServicio.codigo)
+                        {
+                            throw new NegocioException("El servicio \"" + producto.nombre + "\" no corresponde a " + tipoServicio.nombre);
+                        }
+                        precioUnitario = Math.Round(producto.precio * tipoCliente.factorPrecio, 2, MidpointRounding.AwayFromZero);
                     }
-                    precioUnitario = Math.Round(producto.precio * tipoCliente.factorPrecio, 2, MidpointRounding.AwayFromZero);
-                }
-                else
-                {
-                    throw new NegocioException("Categoría de producto no válida");
-                }
+                    else
+                    {
+                        throw new NegocioException("Categoría de producto no válida");
+                    }
 
-                decimal subtotal = precioUnitario * item.cantidad;
-                cotizacion.detalles.Add(new Entity.DetalleCotizacionBE
-                {
-                    productoId = producto.id,
-                    nombre = producto.nombre,
-                    categoria = producto.categoria,
-                    cantidad = item.cantidad,
-                    precioUnitario = precioUnitario,
-                    subtotal = subtotal
-                });
+                    decimal subtotal = precioUnitario * item.cantidad;
+                    cotizacion.detalles.Add(new Entity.DetalleCotizacionBE
+                    {
+                        productoId = producto.id,
+                        nombre = producto.nombre,
+                        categoria = producto.categoria,
+                        cantidad = item.cantidad,
+                        precioUnitario = precioUnitario,
+                        subtotal = subtotal
+                    });
 
-                if (producto.categoria == EQUIPO)
-                {
-                    subtotalEquipos += subtotal;
-                }
-                else
-                {
-                    subtotalManoObra += subtotal;
+                    if (producto.categoria == EQUIPO)
+                    {
+                        subtotalEquipos += subtotal;
+                    }
+                    else
+                    {
+                        subtotalManoObra += subtotal;
+                    }
                 }
             }
 
+            cotizacion.tipoServicio = string.Join(" + ", nombres);
             cotizacion.subtotalEquipos = subtotalEquipos;
             cotizacion.subtotalManoObra = subtotalManoObra;
             cotizacion.costoTraslado = zona.costoTraslado;
@@ -200,15 +222,15 @@ namespace Service
             return cotizacion;
         }
 
-        private static void validar(DTO.CotizacionRequestDTO request)
+        /// <summary>
+        /// Revisa los datos y devuelve los bloques de servicio a cotizar
+        /// (si la página no envió servicios, usa tipoServicio, areaM2 e items como un solo bloque).
+        /// </summary>
+        private static List<DTO.BloqueServicioDTO> validar(DTO.CotizacionRequestDTO request)
         {
             if (request == null)
             {
                 throw new NegocioException("No se recibieron los datos de la cotización");
-            }
-            if (string.IsNullOrWhiteSpace(request.tipoServicio))
-            {
-                throw new NegocioException("Elige el tipo de servicio");
             }
             if (string.IsNullOrWhiteSpace(request.tipoCliente))
             {
@@ -218,18 +240,42 @@ namespace Service
             {
                 throw new NegocioException("Elige la zona");
             }
-            if (request.areaM2.HasValue && (request.areaM2 < 1 || request.areaM2 > 1000))
+
+            List<DTO.BloqueServicioDTO> bloques = request.servicios != null && request.servicios.Count > 0
+                ? request.servicios
+                : new List<DTO.BloqueServicioDTO>
+                  {
+                      new DTO.BloqueServicioDTO { tipoServicio = request.tipoServicio, areaM2 = request.areaM2, items = request.items }
+                  };
+
+            if (bloques.Count > 3)
             {
-                throw new NegocioException("El área debe estar entre 1 y 1000 m²");
+                throw new NegocioException("Una cotización puede tener hasta 3 servicios");
             }
-            if (request.items == null || request.items.Count == 0)
+            if (bloques.Any(b => b == null || string.IsNullOrWhiteSpace(b.tipoServicio)))
             {
-                throw new NegocioException("Elige al menos un equipo o servicio");
+                throw new NegocioException("Elige el tipo de servicio");
             }
-            if (request.items.Any(i => i.cantidad < 1 || i.cantidad > 20))
+            if (bloques.Select(b => b.tipoServicio.Trim().ToUpperInvariant()).Distinct().Count() != bloques.Count)
             {
-                throw new NegocioException("La cantidad de cada equipo o servicio debe estar entre 1 y 20");
+                throw new NegocioException("Cada tipo de servicio puede agregarse una sola vez a la cotización");
             }
+            foreach (DTO.BloqueServicioDTO bloque in bloques)
+            {
+                if (bloque.areaM2.HasValue && (bloque.areaM2 < 1 || bloque.areaM2 > 1000))
+                {
+                    throw new NegocioException("El área debe estar entre 1 y 1000 m²");
+                }
+                if (bloque.items == null || bloque.items.Count == 0)
+                {
+                    throw new NegocioException("Elige al menos un equipo o servicio");
+                }
+                if (bloque.items.Any(i => i.cantidad < 1 || i.cantidad > 20))
+                {
+                    throw new NegocioException("La cantidad de cada equipo o servicio debe estar entre 1 y 20");
+                }
+            }
+            return bloques;
         }
 
         private Entity.TipoServicioBE buscarTipoServicio(string codigo)

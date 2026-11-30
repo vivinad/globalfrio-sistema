@@ -21,6 +21,8 @@
    La API (backend/WebApiGlobalFrio) ejecuta este script sola la primera vez que inicia,
    si la base globalfrio_db todavía no existe. También se puede ejecutar en SSMS con F5.
    Se puede volver a ejecutar: borra y recrea las tablas y los procedimientos.
+   Después se ejecuta BD_GLOBALFRIO_ADMIN.sql (panel administrativo: estados,
+   usuarios administradores y sus procedimientos).
    ===================================================================== */
 
 IF DB_ID(N'globalfrio_db') IS NULL
@@ -124,7 +126,7 @@ CREATE TABLE cotizacion (
     subtotal_mano_obra       NUMERIC(10,2)        NOT NULL CONSTRAINT df_cotizacion_mo DEFAULT 0,
     costo_traslado           NUMERIC(10,2)        NOT NULL CONSTRAINT df_cotizacion_tr DEFAULT 0,
     total                    NUMERIC(10,2)        NOT NULL,   -- RF03: equipos + mano de obra + traslado (IGV incluido)
-    estado                   VARCHAR(15)          NOT NULL CONSTRAINT df_cotizacion_estado DEFAULT 'GENERADA',
+    estado                   VARCHAR(15)          NOT NULL CONSTRAINT df_cotizacion_estado DEFAULT 'PENDIENTE',  -- lo cambia el panel administrativo
     CONSTRAINT pk_cotizacion PRIMARY KEY (id),
     CONSTRAINT uq_cotizacion_codigo UNIQUE (codigo),
     CONSTRAINT fk_cotizacion_tipo_servicio FOREIGN KEY (tipo_servicio_id) REFERENCES tipo_servicio(id),
@@ -132,7 +134,7 @@ CREATE TABLE cotizacion (
     CONSTRAINT fk_cotizacion_zona FOREIGN KEY (zona_id) REFERENCES zona(id),
     CONSTRAINT ck_cotizacion_area CHECK (area_m2 IS NULL OR area_m2 > 0),
     CONSTRAINT ck_cotizacion_total CHECK (total = subtotal_equipos + subtotal_mano_obra + costo_traslado),
-    CONSTRAINT ck_cotizacion_estado CHECK (estado IN ('GENERADA','CONTACTADO','ACEPTADA','DESCARTADA'))
+    CONSTRAINT ck_cotizacion_estado CHECK (estado IN ('PENDIENTE','APROBADA','RECHAZADA'))
 );
 
 -- Líneas de la cotización: cada equipo o servicio elegido.

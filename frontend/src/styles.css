@@ -397,11 +397,30 @@ figure {
   }
 }
 /* --- 8. Cotización imprimible (PDF) -------------------------------------- */
-.gf-cot-print {
+.gf-cot-print,
+.gf-impresion {
   display: none;
 }
 
 @media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  /* Al imprimir con ImpresionService solo queda el documento: lo demás no ocupa hojas. */
+  body.gf-imprimiendo > *:not(.gf-impresion) {
+    display: none !important;
+  }
+  body.gf-imprimiendo {
+    background: #ffffff;
+  }
+  body.gf-imprimiendo .gf-impresion {
+    display: block !important;
+  }
+  body.gf-imprimiendo .gf-impresion .gf-cot-print {
+    position: static;
+    padding: 0;
+  }
   body * {
     visibility: hidden;
   }
@@ -470,4 +489,337 @@ figure {
     font-size: 10pt;
     color: #444444;
   }
+}
+
+/* --- 9. Panel administrativo (piezas compartidas) ------------------------- */
+.gf-adm-encabezado {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 22px;
+}
+.gf-adm-titulo {
+  font-size: 30px;
+  font-weight: 800;
+}
+.gf-adm-subtitulo {
+  margin: 6px 0 0;
+  color: var(--gf-text-soft);
+  font-size: 15px;
+}
+
+.gf-adm-tarjeta {
+  background: var(--gf-card);
+  border: 1px solid var(--gf-line);
+  border-radius: var(--gf-radius);
+  box-shadow: var(--gf-shadow);
+  padding: 18px;
+}
+
+.gf-adm-btn-sm {
+  min-height: 38px;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+.gf-adm-btn-sm .material-icons {
+  font-size: 18px;
+}
+.gf-adm-icono {
+  min-height: 40px;
+  padding: 8px 10px;
+}
+
+/* Tablas */
+.gf-adm-tabla-wrap {
+  overflow-x: auto;
+}
+.gf-adm-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.gf-adm-tabla th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--gf-text-mute);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--gf-line-strong);
+  white-space: nowrap;
+}
+.gf-adm-tabla td {
+  padding: 12px;
+  border-bottom: 1px solid var(--gf-line);
+  color: var(--gf-text);
+  vertical-align: middle;
+}
+.gf-adm-tabla tr:last-child td {
+  border-bottom: 0;
+}
+.gf-adm-tabla .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.gf-adm-tabla .codigo {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.gf-adm-tabla .acciones {
+  text-align: right;
+  white-space: nowrap;
+}
+.gf-adm-tabla .vacio {
+  text-align: center;
+  color: var(--gf-text-mute);
+  padding: 36px 12px;
+}
+.gf-adm-tabla tr.clicable {
+  cursor: pointer;
+}
+.gf-adm-tabla tr.clicable:hover td,
+.gf-adm-tabla tr.editando td {
+  background: var(--gf-accent-soft);
+}
+.gf-adm-tabla tr.inactivo td {
+  color: var(--gf-text-mute);
+}
+
+/* Campos de formulario */
+.gf-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gf-text-soft);
+}
+.gf-campo small {
+  font-weight: 500;
+  color: var(--gf-text-mute);
+}
+.gf-campo input,
+.gf-campo select,
+.gf-campo textarea,
+.gf-adm-input {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: var(--gf-radius-sm);
+  border: 1px solid var(--gf-line-strong);
+  background: var(--gf-bg);
+  color: var(--gf-text);
+  font: 500 15px var(--font-body);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.gf-campo textarea {
+  resize: vertical;
+}
+.gf-campo input:focus,
+.gf-campo select:focus,
+.gf-campo textarea:focus,
+.gf-adm-input:focus {
+  outline: none;
+  border-color: var(--gf-accent);
+  box-shadow: 0 0 0 3px var(--gf-accent-soft);
+}
+.gf-campo__con-boton {
+  position: relative;
+  display: block;
+}
+.gf-campo__con-boton input {
+  padding-right: 46px;
+}
+.gf-campo__ojo {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gf-text-mute);
+  cursor: pointer;
+}
+.gf-campo__ojo:hover {
+  color: var(--gf-text);
+}
+
+/* Mensajes */
+.gf-adm-error,
+.gf-adm-ok {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--gf-radius-sm);
+  font-size: 14px;
+}
+.gf-adm-error {
+  background: rgba(239, 68, 68, 0.12);
+  color: #f87171;
+}
+.gf-adm-ok {
+  background: rgba(34, 197, 94, 0.12);
+  color: #4ade80;
+}
+[data-theme=claro] .gf-adm-error {
+  color: #b91c1c;
+}
+[data-theme=claro] .gf-adm-ok {
+  color: #15803d;
+}
+
+/* Estado de la cotización: color + punto + texto (nunca solo color) */
+.gf-estado {
+  --estado: #f59e0b;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--gf-pill);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--gf-text);
+  background: color-mix(in srgb, var(--estado) 16%, transparent);
+}
+.gf-punto {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--estado, var(--gf-text-mute));
+  flex: none;
+}
+.gf-estado--pendiente,
+.gf-adm-kpi--pendiente,
+.gf-adm-estado__opcion--pendiente {
+  --estado: #f59e0b;
+}
+.gf-estado--aprobada,
+.gf-adm-kpi--aprobada,
+.gf-adm-estado__opcion--aprobada {
+  --estado: #22c55e;
+}
+.gf-estado--rechazada,
+.gf-adm-kpi--rechazada,
+.gf-adm-estado__opcion--rechazada {
+  --estado: #ef4444;
+}
+
+/* Ventana modal del panel */
+.gf-adm-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(13, 17, 22, 0.7);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 24px;
+  overflow-y: auto;
+}
+.gf-adm-modal__panel {
+  width: 100%;
+  max-width: 1080px;
+  margin: auto;
+  padding: 26px 28px 28px;
+  border-radius: var(--gf-radius-lg);
+  border: 1px solid var(--gf-line);
+  background: var(--gf-surface);
+  box-shadow: var(--gf-shadow-lg);
+}
+.gf-adm-modal__panel--angosto {
+  max-width: 640px;
+}
+.gf-adm-modal__cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.gf-adm-modal__cabecera h2 {
+  font-size: 24px;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+
+/* Documento de la cotización visto en pantalla (como una hoja) */
+.gf-doc {
+  background: #ffffff;
+  color: #111111;
+  border-radius: var(--gf-radius-sm);
+  padding: 28px 30px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  overflow-x: auto;
+}
+.gf-doc h1,
+.gf-doc h2 {
+  color: #1f5fa9;
+  font-family: Arial, Helvetica, sans-serif;
+  margin: 0 0 4px;
+}
+.gf-doc h1 {
+  font-size: 22px;
+}
+.gf-doc h2 {
+  font-size: 18px;
+  margin-top: 18px;
+}
+.gf-doc p {
+  margin: 4px 0;
+}
+.gf-doc img {
+  border-radius: 8px;
+}
+.gf-doc table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 14px;
+}
+.gf-doc th,
+.gf-doc td {
+  border: 1px solid #b5b5b5;
+  padding: 6px 8px;
+  text-align: left;
+}
+.gf-doc th {
+  background: #e8eef6;
+}
+.gf-doc td:nth-child(n+2) {
+  text-align: right;
+}
+.gf-doc .gf-cot-print__cabecera {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 2px solid #1f5fa9;
+  padding-bottom: 10px;
+}
+.gf-doc .gf-cot-print__totales {
+  width: 50%;
+  margin-left: auto;
+}
+.gf-doc .gf-cot-print__totales td:last-child,
+.gf-doc .gf-cot-print__totales th:last-child {
+  text-align: right;
+}
+.gf-doc .gf-cot-print__nota {
+  margin-top: 18px;
+  font-size: 12px;
+  color: #444444;
+}
+.gf-doc__cargando {
+  color: #666666;
+  text-align: center;
+  padding: 40px 0;
 }

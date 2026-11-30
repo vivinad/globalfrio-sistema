@@ -1,0 +1,41 @@
+<div class="gf-cot-print__cabecera">
+  <img src="assets/logo.png" alt="Global Frío" width="70" height="70">
+  <div>
+    <h1>Global Frío</h1>
+    <p>{{ configService.empresa.claim }}</p>
+    <p>WhatsApp {{ configService.contacto.telefonoVisible }} · {{ configService.ubicacion.direccion }}</p>
+  </div>
+</div>
+<h2>Cotización {{ cotizacion.codigo }}</h2>
+<p>Fecha: {{ cotizacion.fecha | date:'dd/MM/yyyy HH:mm' }}</p>
+<p>Servicio: {{ cotizacion.tipoServicio }} · Lugar: {{ cotizacion.tipoCliente }} · Zona: {{ cotizacion.zona }}
+  <ng-container *ngIf="cotizacion.areaM2"> · Ambiente: {{ cotizacion.areaM2 }} m²</ng-container>
+</p>
+<p *ngIf="mostrarEstado">
+  Estado: <strong>{{ nombreEstado }}</strong>
+  <ng-container *ngIf="cotizacion.fechaEstado">
+    · actualizado el {{ cotizacion.fechaEstado | date:'dd/MM/yyyy HH:mm' }}
+    <ng-container *ngIf="cotizacion.actualizadoPor"> por {{ cotizacion.actualizadoPor }}</ng-container>
+  </ng-container>
+</p>
+<p *ngIf="mostrarEstado && cotizacion.observacion">Observación: {{ cotizacion.observacion }}</p>
+<table>
+  <thead><tr><th>Detalle</th><th>Cant.</th><th>P. unit. (S/)</th><th>Subtotal (S/)</th></tr></thead>
+  <tbody>
+    <tr *ngFor="let l of cotizacion.lineas">
+      <td>{{ l.nombre }}</td><td>{{ l.cantidad }}</td>
+      <td>{{ l.precioUnitario | number:'1.2-2' }}</td><td>{{ l.subtotal | number:'1.2-2' }}</td>
+    </tr>
+  </tbody>
+</table>
+<table class="gf-cot-print__totales">
+  <tr><td>Equipos</td><td>S/ {{ cotizacion.subtotalEquipos | number:'1.2-2' }}</td></tr>
+  <tr><td>Mano de obra</td><td>S/ {{ cotizacion.subtotalManoObra | number:'1.2-2' }}</td></tr>
+  <tr><td>Traslado</td><td>S/ {{ cotizacion.costoTraslado | number:'1.2-2' }}</td></tr>
+  <tr><th>Total estimado</th><th>S/ {{ cotizacion.total | number:'1.2-2' }}</th></tr>
+</table>
+<p class="gf-cot-print__nota">
+  Precios en soles con IGV incluido. Precio estimado sujeto a confirmación en la visita técnica.
+  Para concretar tu servicio escríbenos por WhatsApp al {{ configService.contacto.telefonoVisible }}
+  indicando el código {{ cotizacion.codigo }}.
+</p>
