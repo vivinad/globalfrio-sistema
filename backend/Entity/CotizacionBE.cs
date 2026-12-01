@@ -28,6 +28,10 @@ namespace Entity
         public string observacion { get; set; }     // nota del administrador
         public DateTime? fechaEstado { get; set; }  // último cambio de estado
         public string actualizadoPor { get; set; }  // usuario administrador que hizo el cambio
+        public string clienteNombre { get; set; }
+        public string clienteApellido { get; set; }
+        public string clienteCelular { get; set; }   // 9 dígitos, para comunicarse con el cliente
+        public List<TrasladoCotizacionBE> traslados { get; set; } = new List<TrasladoCotizacionBE>();
         public List<DetalleCotizacionBE> detalles { get; set; } = new List<DetalleCotizacionBE>();
     }
 }

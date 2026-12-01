@@ -14,9 +14,10 @@ import {
   RecomendacionEquipo
 } from '../../models/cotizador.model';
 
-/** Un servicio sumado a la cotización, con lo que se eligió en el paso 3 (para poder modificarlo). */
+/** Un servicio sumado a la cotización, con lo que se eligió en el paso de detalles (para poder modificarlo). */
 interface BloqueCotizado {
   tipoServicio: OpcionCotizador;
+  zonaId: number;
   areaM2: number | null;
   recomendacion: RecomendacionEquipo | null;
   equipoId: number | null;
@@ -28,9 +29,11 @@ interface BloqueCotizado {
 }
 
 /**
- * Cotizador web en 4 pasos:
- * 1) tipo de servicio, 2) tipo de lugar, 3) equipo y/o servicios + zona, 4) precio estimado.
- * El cliente puede descargar su cotización (PDF) y continuar por WhatsApp. No requiere registro.
+ * Cotizador web en 5 pasos:
+ * 1) datos del cliente (nombre, apellido y celular), 2) tipo de servicio, 3) tipo de lugar,
+ * 4) equipo y/o servicios + zona, 5) precio estimado.
+ * Se puede sumar otro servicio, incluso del mismo tipo; cada uno cobra el traslado de su zona.
+ * El cliente puede descargar su cotización (PDF) y continuar por WhatsApp. No requiere crear una cuenta.
  * Se muestra como un modal aparte, que se abre con CotizadorModalService.
  */
 @Component({
@@ -39,12 +42,21 @@ interface BloqueCotizado {
   styleUrls: ['./cotizador.component.css']
 })
 export class CotizadorComponent implements OnInit, OnDestroy {
-  readonly pasos = ['Servicio', 'Lugar', 'Detalles', 'Precio'];
+  readonly pasos = ['Tus datos', 'Servicio', 'Lugar', 'Detalles', 'Precio'];
+  /** Servicios que puede tener una cotización (el backend valida lo mismo). */
+  readonly maxServicios = 5;
   readonly capacidades = [12000, 18000, 24000];
 
   paso = 1;
   cargando = false;
   error = '';
+
+  // Paso 1: datos para que la empresa se comunique con el cliente
+  clienteNombre = '';
+  clienteApellido = '';
+  clienteCelular = '';
+  /** Se marcan los campos con error recién cuando intenta continuar. */
+  datosIntentados = false;
 
   catalogo: CatalogoCotizador | null = null;
   tipoServicio: OpcionCotizador | null = null;
@@ -68,8 +80,8 @@ export class CotizadorComponent implements OnInit, OnDestroy {
   guardada: CotizacionResponse | null = null;
 
   /**
-   * Servicios ya sumados a la cotización (una cotización puede combinar hasta 3, uno por tipo).
-   * El que se está editando en el paso 3 no está en esta lista hasta que se pulsa "Ver precio".
+   * Servicios ya sumados a la cotización (hasta maxServicios; el tipo puede repetirse).
+   * El que se está editando en el paso 4 no está en esta lista hasta que se pulsa "Ver precio".
    */
   bloques: BloqueCotizado[] = [];
   /** Precio que se veía antes de pulsar "Agregar otro servicio" (para poder cancelar). */
@@ -133,26 +145,65 @@ export class CotizadorComponent implements OnInit, OnDestroy {
     });
   }
 
-  // ------------------------------------------------------------ paso 1 y 2
+  // ------------------------------------------------------------ paso 1: datos del cliente
+
+  get nombreValido(): boolean {
+    return CotizadorComponent.esNombre(this.clienteNombre);
+  }
+
+  get apellidoValido(): boolean {
+    return CotizadorComponent.esNombre(this.clienteApellido);
+  }
+
+  /** Celular peruano: 9 dígitos que empiezan con 9 (se aceptan espacios y el +51). */
+  get celularValido(): boolean {
+    return /^9\d{8}$/.test(this.celularLimpio);
+  }
+
+  get celularLimpio(): string {
+    const digitos = this.clienteCelular.replace(/\D/g, '');
+    return digitos.length === 11 && digitos.startsWith('51') ? digitos.slice(2) : digitos;
+  }
+
+  get datosValidos(): boolean {
+    return this.nombreValido && this.apellidoValido && this.celularValido;
+  }
+
+  get nombreCompleto(): string {
+    return `${this.clienteNombre.trim()} ${this.clienteApellido.trim()}`.trim();
+  }
+
+  continuarDatos(): void {
+    this.datosIntentados = true;
+    if (!this.datosValidos) {
+      return;
+    }
+    this.error = '';
+    this.paso = 2;
+  }
+
+  private static esNombre(texto: string): boolean {
+    const t = texto.trim();
+    return t.length >= 2 && t.length <= 60 && /^\p{L}[\p{L} .'-]*$/u.test(t);
+  }
+
+  // ------------------------------------------------------------ paso 2 y 3
 
   get esInstalacion(): boolean {
     return this.tipoServicio?.codigo === 'INSTALACION';
   }
 
   elegirServicio(opcion: OpcionCotizador): void {
-    if (this.yaAgregado(opcion.codigo)) {
-      return;
-    }
     this.tipoServicio = opcion;
     this.limpiarBloque();
     if (this.agregandoServicio && this.tipoCliente) {
-      // El tipo de lugar y la zona ya se eligieron para el primer servicio.
+      // El tipo de lugar ya se eligió para el primer servicio; la zona queda propuesta y se puede cambiar.
       this.elegirCliente(this.tipoCliente);
       return;
     }
     this.resultado = null;
     this.guardada = null;
-    this.paso = 2;
+    this.paso = 3;
   }
 
   // ------------------------------------------------------------ varios servicios en una cotización
@@ -162,15 +213,16 @@ export class CotizadorComponent implements OnInit, OnDestroy {
     return this.bloques.length > 0;
   }
 
-  yaAgregado(codigo: string): boolean {
-    return this.bloques.some(b => b.tipoServicio.codigo === codigo);
+  /** Cuántas veces ya se sumó este tipo de servicio (se puede repetir, p. ej. dos instalaciones). */
+  vecesAgregado(codigo: string): number {
+    return this.bloques.filter(b => b.tipoServicio.codigo === codigo).length;
   }
 
   get puedeAgregarServicio(): boolean {
-    return !!this.catalogo && this.bloques.length < this.catalogo.tiposServicio.length;
+    return !!this.catalogo && this.bloques.length < this.maxServicios;
   }
 
-  /** Paso 4 → paso 1: suma otro servicio a la misma cotización. */
+  /** Paso 5 → paso 2: suma otro servicio a la misma cotización. */
   agregarOtroServicio(): void {
     this.resultadoAnterior = this.resultado;
     this.guardadaAnterior = this.guardada;
@@ -178,7 +230,7 @@ export class CotizadorComponent implements OnInit, OnDestroy {
     this.limpiarBloque();
     this.resultado = null;
     this.guardada = null;
-    this.paso = 1;
+    this.paso = 2;
   }
 
   /** Deja de agregar el servicio nuevo y vuelve al precio que ya tenía. */
@@ -191,10 +243,10 @@ export class CotizadorComponent implements OnInit, OnDestroy {
     this.resultado = this.resultadoAnterior;
     this.guardada = this.guardadaAnterior;
     this.error = '';
-    this.paso = 4;
+    this.paso = 5;
   }
 
-  /** Quita un servicio que ya estaba sumado (desde el paso 3 de otro servicio). */
+  /** Quita un servicio que ya estaba sumado (desde el paso de detalles de otro servicio). */
   quitarBloque(bloque: BloqueCotizado): void {
     this.bloques = this.bloques.filter(b => b !== bloque);
     this.resultadoAnterior = null;
@@ -202,12 +254,17 @@ export class CotizadorComponent implements OnInit, OnDestroy {
 
   resumenBloque(bloque: BloqueCotizado): string {
     const n = bloque.items.length;
-    return `${bloque.tipoServicio.nombre} (${n} ${n === 1 ? 'ítem' : 'ítems'})`;
+    return `${bloque.tipoServicio.nombre} · ${this.nombreZona(bloque.zonaId)} (${n} ${n === 1 ? 'ítem' : 'ítems'})`;
+  }
+
+  nombreZona(id: number | null): string {
+    return this.catalogo?.zonas.find(z => z.id === id)?.nombre ?? '';
   }
 
   private fotoBloque(): BloqueCotizado {
     return {
       tipoServicio: this.tipoServicio!,
+      zonaId: this.zonaId!,
       areaM2: this.esInstalacion ? this.areaM2 : null,
       recomendacion: this.recomendacion,
       equipoId: this.equipoId,
@@ -221,6 +278,7 @@ export class CotizadorComponent implements OnInit, OnDestroy {
 
   private restaurar(b: BloqueCotizado): void {
     this.tipoServicio = b.tipoServicio;
+    this.zonaId = b.zonaId;
     this.areaM2 = b.areaM2;
     this.recomendacion = b.recomendacion;
     this.equipoId = b.equipoId;
@@ -232,13 +290,13 @@ export class CotizadorComponent implements OnInit, OnDestroy {
 
   elegirCliente(opcion: OpcionCotizador): void {
     this.tipoCliente = opcion;
-    this.paso = 3;
+    this.paso = 4;
     if (!this.esInstalacion && this.servicios.length === 0) {
       this.cambiarCapacidad(null);
     }
   }
 
-  // ------------------------------------------------------------ paso 3
+  // ------------------------------------------------------------ paso 4
 
   recomendar(): void {
     if (!this.areaM2 || this.areaM2 <= 0) {
@@ -266,7 +324,7 @@ export class CotizadorComponent implements OnInit, OnDestroy {
   /** WhatsApp con el pedido de asesoría para un ambiente grande. */
   get enlaceWhatsappAreaGrande(): string {
     const mensaje =
-      `Hola Global Frío, necesito ${(this.tipoServicio?.nombre ?? 'instalación').toLowerCase()} de aire acondicionado ` +
+      `Hola Global Frío, soy ${this.nombreCompleto}. Necesito ${(this.tipoServicio?.nombre ?? 'instalación').toLowerCase()} de aire acondicionado ` +
       `para un ambiente de ${this.areaM2} m² (${this.tipoCliente?.nombre ?? ''}). ` +
       '¿Me pueden asesorar o agendar una visita técnica?';
     return `https://wa.me/${this.configService.contacto.telefonoInternacional}?text=${encodeURIComponent(mensaje)}`;
@@ -342,13 +400,13 @@ export class CotizadorComponent implements OnInit, OnDestroy {
         this.resultadoAnterior = null;
         this.resultado = resultado;
         this.cargando = false;
-        this.paso = 4;
+        this.paso = 5;
       },
       error: err => this.mostrarError(err?.error?.message || 'No pudimos calcular el precio.')
     });
   }
 
-  // ------------------------------------------------------------ paso 4
+  // ------------------------------------------------------------ paso 5
 
   descargarPdf(): void {
     this.asegurarGuardada(() => this.imprimir());
@@ -368,16 +426,17 @@ export class CotizadorComponent implements OnInit, OnDestroy {
     }, () => pestana?.close());
   }
 
-  /** Paso 4 → paso 3: vuelve a editar el último servicio sumado. */
+  /** Paso 5 → paso 4: vuelve a editar el último servicio sumado. */
   modificar(): void {
     const ultimo = this.bloques[this.bloques.length - 1];
     if (ultimo) {
       this.bloques = this.bloques.slice(0, -1);
       this.restaurar(ultimo);
     }
-    this.paso = 3;
+    this.paso = 4;
   }
 
+  /** Empieza otra cotización. Conserva los datos del cliente (los puede cambiar en el paso 1). */
   nuevaCotizacion(): void {
     this.tipoServicio = null;
     this.tipoCliente = null;
@@ -393,7 +452,7 @@ export class CotizadorComponent implements OnInit, OnDestroy {
     if (paso >= this.paso) {
       return;
     }
-    if (this.paso === 4) {
+    if (this.paso === 5) {
       // Desde el precio, volver atrás es modificar el último servicio sumado.
       this.modificar();
     }
@@ -402,7 +461,7 @@ export class CotizadorComponent implements OnInit, OnDestroy {
 
   enlaceWhatsapp(c: CotizacionResponse): string {
     const mensaje =
-      `Hola Global Frío, quiero concretar mi cotización ${c.codigo}: ` +
+      `Hola Global Frío, soy ${this.nombreCompleto}. Quiero concretar mi cotización ${c.codigo}: ` +
       `${c.tipoServicio} para ${c.tipoCliente} en ${c.zona}. ` +
       `Total estimado: S/ ${c.total.toFixed(2)}.`;
     return `https://wa.me/${this.configService.contacto.telefonoInternacional}?text=${encodeURIComponent(mensaje)}`;
@@ -441,9 +500,14 @@ export class CotizadorComponent implements OnInit, OnDestroy {
   /** Solicitud con todos los servicios sumados (por defecto, los que ya forman la cotización). */
   private armarSolicitud(bloques: BloqueCotizado[] = this.bloques): CotizacionRequest {
     return {
+      clienteNombre: this.clienteNombre.trim(),
+      clienteApellido: this.clienteApellido.trim(),
+      clienteCelular: this.celularLimpio,
       tipoCliente: this.tipoCliente!.codigo,
-      zonaId: this.zonaId!,
-      servicios: bloques.map(b => ({ tipoServicio: b.tipoServicio.codigo, areaM2: b.areaM2, items: b.items }))
+      zonaId: bloques[0]?.zonaId ?? this.zonaId!,
+      servicios: bloques.map(b => ({
+        tipoServicio: b.tipoServicio.codigo, zonaId: b.zonaId, areaM2: b.areaM2, items: b.items
+      }))
     };
   }
 
@@ -453,7 +517,7 @@ export class CotizadorComponent implements OnInit, OnDestroy {
     this.guardada = null;
   }
 
-  /** Limpia lo elegido en el paso 3 para el servicio actual (no toca lugar, zona ni otros servicios). */
+  /** Limpia lo elegido en el paso 4 para el servicio actual (no toca lugar, zona ni otros servicios). */
   private limpiarBloque(): void {
     this.areaM2 = null;
     this.recomendacion = null;

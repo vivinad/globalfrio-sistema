@@ -3,19 +3,21 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Service
 {
     /// <summary>
     /// Lógica del cotizador: catálogo (RF01), recomendación de equipo (RF02), precio estimado (RF03),
     /// registro (RF04) y consulta (RF05) de cotizaciones.
-    /// Total = equipos + (precio base del servicio × factor del tipo de cliente) + traslado de la zona.
+    /// Total = equipos + (precio base del servicio × factor del tipo de cliente) + traslado de cada servicio.
     /// </summary>
     public class CotizadorSER
     {
         private const string EQUIPO = "EQUIPO";
         private const string SERVICIO = "SERVICIO";
         private const string INSTALACION = "INSTALACION";
+        private const int MAX_SERVICIOS = 5;
 
         private Data.CotizadorDA objData;
         private Data.CotizacionDA objCotizacion;
@@ -98,6 +100,7 @@ namespace Service
         public DTO.CotizacionResponseDTO guardar(DTO.CotizacionRequestDTO request)
         {
             Entity.CotizacionBE cotizacion = armarCotizacion(request);
+            validarCliente(cotizacion);
             objCotizacion = new Data.CotizacionDA(this.cnBD);
             return mapper.Map<DTO.CotizacionResponseDTO>(objCotizacion.registrar(cotizacion));
         }
@@ -113,14 +116,18 @@ namespace Service
             // La consulta pública muestra el estado, pero no las notas internas del panel administrativo.
             cotizacion.observacion = null;
             cotizacion.actualizadoPor = null;
+            // Tampoco los datos de contacto del cliente: cualquiera que tenga el código podría consultarla.
+            cotizacion.clienteNombre = null;
+            cotizacion.clienteApellido = null;
+            cotizacion.clienteCelular = null;
             return mapper.Map<DTO.CotizacionResponseDTO>(cotizacion);
         }
 
         // ------------------------------------------------------------------ cálculo
 
         /// <summary>
-        /// Arma la cotización. Puede combinar varios servicios (un bloque por tipo de servicio):
-        /// cada bloque suma sus equipos y servicios; el traslado se cobra una sola vez.
+        /// Arma la cotización. Puede combinar varios servicios, aunque se repita el tipo (p. ej. dos instalaciones):
+        /// cada bloque suma sus equipos y servicios y cobra el traslado de su zona, porque es una visita aparte.
         /// </summary>
         private Entity.CotizacionBE armarCotizacion(DTO.CotizacionRequestDTO request)
         {
@@ -129,33 +136,49 @@ namespace Service
 
             Entity.TipoClienteBE tipoCliente = objData.obtenerTipoCliente(request.tipoCliente)
                 ?? throw new NegocioException("Tipo de lugar no válido: " + request.tipoCliente);
-            Entity.ZonaBE zona = objData.obtenerZona(request.zonaId)
-                ?? throw new NegocioException("Zona no válida");
 
             var cotizacion = new Entity.CotizacionBE
             {
+                clienteNombre = request.clienteNombre?.Trim(),
+                clienteApellido = request.clienteApellido?.Trim(),
+                clienteCelular = soloDigitos(request.clienteCelular),
                 tipoClienteId = tipoCliente.id,
                 tipoCliente = tipoCliente.nombre,
-                factorPrecio = tipoCliente.factorPrecio,
-                zonaId = zona.id,
-                zona = zona.nombre
+                factorPrecio = tipoCliente.factorPrecio
             };
 
             var nombres = new List<string>();
             decimal subtotalEquipos = 0m;
             decimal subtotalManoObra = 0m;
+            decimal totalTraslados = 0m;
 
             foreach (DTO.BloqueServicioDTO bloque in bloques)
             {
                 Entity.TipoServicioBE tipoServicio = buscarTipoServicio(bloque.tipoServicio);
                 objData = new Data.CotizadorDA(this.cnBD);
+                Entity.ZonaBE zona = objData.obtenerZona(bloque.zonaId ?? request.zonaId)
+                    ?? throw new NegocioException("Elige una zona válida para " + tipoServicio.nombre);
                 nombres.Add(tipoServicio.nombre);
 
-                // La cabecera guarda el primer servicio; el nombre combinado se arma con todos.
+                // La cabecera guarda el primer servicio y su zona; el nombre combinado se arma con todos.
                 if (cotizacion.tipoServicioId == 0)
                 {
                     cotizacion.tipoServicioId = tipoServicio.id;
+                    cotizacion.zonaId = zona.id;
                 }
+
+                // Cada servicio es una visita: cobra el traslado de su zona.
+                cotizacion.traslados.Add(new Entity.TrasladoCotizacionBE
+                {
+                    orden = cotizacion.traslados.Count + 1,
+                    tipoServicioId = tipoServicio.id,
+                    zonaId = zona.id,
+                    servicio = tipoServicio.nombre,
+                    zona = zona.nombre,
+                    areaM2 = bloque.areaM2,
+                    costo = zona.costoTraslado
+                });
+                totalTraslados += zona.costoTraslado;
 
                 // El área del ambiente es la de la instalación (define el equipo recomendado).
                 if (bloque.areaM2.HasValue && cotizacion.areaM2 == null)
@@ -215,10 +238,11 @@ namespace Service
             }
 
             cotizacion.tipoServicio = string.Join(" + ", nombres);
+            cotizacion.zona = string.Join(" / ", cotizacion.traslados.Select(t => t.zona).Distinct());
             cotizacion.subtotalEquipos = subtotalEquipos;
             cotizacion.subtotalManoObra = subtotalManoObra;
-            cotizacion.costoTraslado = zona.costoTraslado;
-            cotizacion.total = subtotalEquipos + subtotalManoObra + zona.costoTraslado;
+            cotizacion.costoTraslado = totalTraslados;
+            cotizacion.total = subtotalEquipos + subtotalManoObra + totalTraslados;
             return cotizacion;
         }
 
@@ -236,11 +260,6 @@ namespace Service
             {
                 throw new NegocioException("Elige el tipo de lugar");
             }
-            if (request.zonaId <= 0)
-            {
-                throw new NegocioException("Elige la zona");
-            }
-
             List<DTO.BloqueServicioDTO> bloques = request.servicios != null && request.servicios.Count > 0
                 ? request.servicios
                 : new List<DTO.BloqueServicioDTO>
@@ -248,20 +267,20 @@ namespace Service
                       new DTO.BloqueServicioDTO { tipoServicio = request.tipoServicio, areaM2 = request.areaM2, items = request.items }
                   };
 
-            if (bloques.Count > 3)
+            if (bloques.Count > MAX_SERVICIOS)
             {
-                throw new NegocioException("Una cotización puede tener hasta 3 servicios");
+                throw new NegocioException("Una cotización puede tener hasta " + MAX_SERVICIOS + " servicios");
             }
             if (bloques.Any(b => b == null || string.IsNullOrWhiteSpace(b.tipoServicio)))
             {
                 throw new NegocioException("Elige el tipo de servicio");
             }
-            if (bloques.Select(b => b.tipoServicio.Trim().ToUpperInvariant()).Distinct().Count() != bloques.Count)
-            {
-                throw new NegocioException("Cada tipo de servicio puede agregarse una sola vez a la cotización");
-            }
             foreach (DTO.BloqueServicioDTO bloque in bloques)
             {
+                if ((bloque.zonaId ?? request.zonaId) <= 0)
+                {
+                    throw new NegocioException("Elige la zona de cada servicio");
+                }
                 if (bloque.areaM2.HasValue && (bloque.areaM2 < 1 || bloque.areaM2 > 1000))
                 {
                     throw new NegocioException("El área debe estar entre 1 y 1000 m²");
@@ -276,6 +295,43 @@ namespace Service
                 }
             }
             return bloques;
+        }
+
+        /// <summary>
+        /// Para guardar hacen falta el nombre, el apellido y el celular del cliente:
+        /// la empresa los necesita para comunicarse con él.
+        /// </summary>
+        private static void validarCliente(Entity.CotizacionBE cotizacion)
+        {
+            if (!nombreValido(cotizacion.clienteNombre))
+            {
+                throw new NegocioException("Escribe tu nombre (solo letras, de 2 a 60 caracteres)");
+            }
+            if (!nombreValido(cotizacion.clienteApellido))
+            {
+                throw new NegocioException("Escribe tu apellido (solo letras, de 2 a 60 caracteres)");
+            }
+            if (cotizacion.clienteCelular == null || !Regex.IsMatch(cotizacion.clienteCelular, "^9[0-9]{8}$"))
+            {
+                throw new NegocioException("Escribe un celular válido de 9 dígitos que empiece con 9");
+            }
+        }
+
+        private static bool nombreValido(string texto)
+        {
+            return !string.IsNullOrWhiteSpace(texto) && texto.Length >= 2 && texto.Length <= 60
+                   && Regex.IsMatch(texto, @"^\p{L}[\p{L} .'-]*$");
+        }
+
+        /// <summary>Deja solo los dígitos del celular (quita espacios, guiones y el +51).</summary>
+        private static string soloDigitos(string celular)
+        {
+            if (string.IsNullOrWhiteSpace(celular))
+            {
+                return null;
+            }
+            string digitos = new string(celular.Where(char.IsDigit).ToArray());
+            return digitos.Length == 11 && digitos.StartsWith("51") ? digitos.Substring(2) : digitos;
         }
 
         private Entity.TipoServicioBE buscarTipoServicio(string codigo)

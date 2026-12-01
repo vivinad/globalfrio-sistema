@@ -542,3 +542,48 @@
 .gf-cot-aviso__acciones .btn {
   width: 100%;
 }
+
+/* ---------- Paso 1: datos del cliente ---------- */
+.gf-cot__campos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 18px;
+  margin-top: 20px;
+  max-width: 640px;
+}
+.gf-cot__campo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gf-text);
+}
+.gf-cot__campo .gf-cot__input {
+  max-width: none;
+  font-weight: 400;
+}
+.gf-cot__campo--ancho {
+  grid-column: 1 / -1;
+  max-width: 310px;
+}
+.gf-cot__campo small {
+  font-weight: 400;
+  color: #f87171;
+}
+.gf-cot__campo.invalido .gf-cot__input {
+  border-color: rgba(239, 68, 68, 0.7);
+}
+@media (max-width: 560px) {
+  .gf-cot__campos {
+    grid-template-columns: 1fr;
+  }
+  .gf-cot__campo--ancho {
+    max-width: none;
+  }
+}
+
+/* ---------- Paso 5: un traslado por servicio ---------- */
+.gf-cot__fila-traslado td {
+  color: var(--gf-text-soft);
+}

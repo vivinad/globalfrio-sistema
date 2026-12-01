@@ -11,6 +11,9 @@
         iniciar con los datos de appsettings.json (Admin:UsuarioInicial).
      3. Procedimientos para listar cotizaciones, cambiar su estado y
         administrar el catálogo (precios de mano de obra y equipos).
+     4. Datos del cliente (nombre, apellido y celular) en cada cotización,
+        y la tabla cotizacion_servicio: cada servicio de la cotización con
+        su zona y su propio traslado (cada servicio es una visita aparte).
 
    La API (backend/WebApiGlobalFrio) ejecuta este script cada vez que
    inicia, después de BD_GLOBALFRIO.sql. También se puede ejecutar en
@@ -50,6 +53,39 @@ IF COL_LENGTH('cotizacion', 'actualizado_por') IS NULL
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_cotizacion_estado')
     CREATE INDEX ix_cotizacion_estado ON cotizacion (estado, fecha);
+GO
+
+/* ===================== 1b. DATOS DEL CLIENTE Y TRASLADO POR SERVICIO ===================== */
+-- Para comunicarse con quien cotizó. Las cotizaciones anteriores quedan sin estos datos (NULL).
+IF COL_LENGTH('cotizacion', 'cliente_nombre') IS NULL
+    ALTER TABLE cotizacion ADD cliente_nombre VARCHAR(60) NULL;
+GO
+IF COL_LENGTH('cotizacion', 'cliente_apellido') IS NULL
+    ALTER TABLE cotizacion ADD cliente_apellido VARCHAR(60) NULL;
+GO
+IF COL_LENGTH('cotizacion', 'cliente_celular') IS NULL
+    ALTER TABLE cotizacion ADD cliente_celular VARCHAR(15) NULL;   -- 9 dígitos, sin +51
+GO
+
+-- Cada servicio de la cotización con su zona y su traslado. costo_traslado de la cabecera es la suma.
+IF OBJECT_ID(N'cotizacion_servicio', N'U') IS NULL
+CREATE TABLE cotizacion_servicio (
+    id               BIGINT IDENTITY(1,1) NOT NULL,
+    cotizacion_id    BIGINT               NOT NULL,
+    orden            INT                  NOT NULL,   -- 1, 2, 3… en el orden en que se agregaron
+    tipo_servicio_id BIGINT               NOT NULL,
+    zona_id          BIGINT               NOT NULL,
+    area_m2          NUMERIC(6,2)         NULL,
+    costo_traslado   NUMERIC(10,2)        NOT NULL,
+    CONSTRAINT pk_cotizacion_servicio PRIMARY KEY (id),
+    CONSTRAINT fk_cot_servicio_cotizacion FOREIGN KEY (cotizacion_id) REFERENCES cotizacion(id) ON DELETE CASCADE,
+    CONSTRAINT fk_cot_servicio_tipo FOREIGN KEY (tipo_servicio_id) REFERENCES tipo_servicio(id),
+    CONSTRAINT fk_cot_servicio_zona FOREIGN KEY (zona_id) REFERENCES zona(id),
+    CONSTRAINT ck_cot_servicio_costo CHECK (costo_traslado >= 0)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_cotizacion_servicio')
+    CREATE INDEX ix_cotizacion_servicio ON cotizacion_servicio (cotizacion_id, orden);
 GO
 
 /* ===================== 2. USUARIOS ADMINISTRADORES ===================== */
@@ -106,6 +142,15 @@ RETURNS VARCHAR(200)
 AS
 BEGIN
     DECLARE @nombres VARCHAR(200);
+
+    -- Cotizaciones nuevas: los servicios en el orden en que se agregaron (pueden repetirse).
+    SELECT @nombres = STRING_AGG(t.nombre, ' + ') WITHIN GROUP (ORDER BY s.orden)
+    FROM cotizacion_servicio s
+    INNER JOIN tipo_servicio t ON t.id = s.tipo_servicio_id
+    WHERE s.cotizacion_id = @cotizacion_id;
+    IF @nombres IS NOT NULL RETURN @nombres;
+
+    -- Cotizaciones anteriores: se deduce de sus líneas.
     SELECT @nombres = STRING_AGG(x.nombre, ' + ') WITHIN GROUP (ORDER BY x.id)
     FROM (SELECT DISTINCT t.id, t.nombre
           FROM detalle_cotizacion d
@@ -122,20 +167,87 @@ BEGIN
 END
 GO
 
--- Consulta pública (RF05) y detalle del panel: cabecera con su estado y sus líneas.
+-- Zonas de una cotización, p. ej. "Lima Norte / Callao" (sin repetir). Si no tiene servicios registrados, la de la cabecera.
+CREATE OR ALTER FUNCTION fn_cotizacion_zonas (@cotizacion_id BIGINT)
+RETURNS VARCHAR(200)
+AS
+BEGIN
+    DECLARE @zonas VARCHAR(200);
+    SELECT @zonas = STRING_AGG(x.nombre, ' / ') WITHIN GROUP (ORDER BY x.orden)
+    FROM (SELECT z.nombre, MIN(s.orden) AS orden
+          FROM cotizacion_servicio s
+          INNER JOIN zona z ON z.id = s.zona_id
+          WHERE s.cotizacion_id = @cotizacion_id
+          GROUP BY z.nombre) x;
+
+    RETURN COALESCE(@zonas, (SELECT z.nombre FROM cotizacion c
+                             INNER JOIN zona z ON z.id = c.zona_id
+                             WHERE c.id = @cotizacion_id));
+END
+GO
+
+-- Registra la cabecera con los datos del cliente y genera el código COT-AAAA-NNNNNN. Devuelve id, código y fecha.
+-- Reemplaza la versión de BD_GLOBALFRIO.sql (que no tenía los datos del cliente).
+CREATE OR ALTER PROCEDURE usp_cotizacion_insert
+    @tipo_servicio_id   BIGINT,
+    @tipo_cliente_id    BIGINT,
+    @zona_id            BIGINT,
+    @area_m2            NUMERIC(6,2) = NULL,
+    @btu_recomendado    INT = NULL,
+    @subtotal_equipos   NUMERIC(10,2),
+    @subtotal_mano_obra NUMERIC(10,2),
+    @costo_traslado     NUMERIC(10,2),
+    @total              NUMERIC(10,2),
+    @cliente_nombre     VARCHAR(60) = NULL,
+    @cliente_apellido   VARCHAR(60) = NULL,
+    @cliente_celular    VARCHAR(15) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @siguiente BIGINT = (SELECT ISNULL(MAX(id), 0) + 1 FROM cotizacion WITH (UPDLOCK, HOLDLOCK));
+    DECLARE @codigo VARCHAR(20) = CONCAT('COT-', YEAR(SYSDATETIME()), '-', RIGHT(CONCAT('000000', @siguiente), 6));
+
+    INSERT INTO cotizacion (codigo, tipo_servicio_id, tipo_cliente_id, zona_id, area_m2, btu_recomendado,
+                            subtotal_equipos, subtotal_mano_obra, costo_traslado, total,
+                            cliente_nombre, cliente_apellido, cliente_celular)
+    VALUES (@codigo, @tipo_servicio_id, @tipo_cliente_id, @zona_id, @area_m2, @btu_recomendado,
+            @subtotal_equipos, @subtotal_mano_obra, @costo_traslado, @total,
+            @cliente_nombre, @cliente_apellido, @cliente_celular);
+
+    SELECT id, codigo, fecha FROM cotizacion WHERE id = SCOPE_IDENTITY();
+END
+GO
+
+-- Un servicio de la cotización con su zona y su traslado.
+CREATE OR ALTER PROCEDURE usp_cotizacion_servicio_insert
+    @cotizacion_id    BIGINT,
+    @orden            INT,
+    @tipo_servicio_id BIGINT,
+    @zona_id          BIGINT,
+    @area_m2          NUMERIC(6,2) = NULL,
+    @costo_traslado   NUMERIC(10,2)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO cotizacion_servicio (cotizacion_id, orden, tipo_servicio_id, zona_id, area_m2, costo_traslado)
+    VALUES (@cotizacion_id, @orden, @tipo_servicio_id, @zona_id, @area_m2, @costo_traslado);
+END
+GO
+
+-- Consulta pública (RF05) y detalle del panel. Devuelve tres resultados:
+-- la cabecera (con estado y datos del cliente), sus líneas y el traslado de cada servicio.
 CREATE OR ALTER PROCEDURE usp_cotizacion_get @codigo VARCHAR(20)
 AS
 BEGIN
     SET NOCOUNT ON;
     SELECT c.id, c.codigo, c.fecha, dbo.fn_cotizacion_servicios(c.id) AS tipoServicio, tc.nombre AS tipoCliente,
-           tc.factor_precio AS factorPrecio, z.nombre AS zona, c.area_m2 AS areaM2,
+           tc.factor_precio AS factorPrecio, dbo.fn_cotizacion_zonas(c.id) AS zona, c.area_m2 AS areaM2,
            c.btu_recomendado AS btuRecomendado, c.subtotal_equipos AS subtotalEquipos,
            c.subtotal_mano_obra AS subtotalManoObra, c.costo_traslado AS costoTraslado, c.total,
-           c.estado, c.observacion, c.fecha_estado AS fechaEstado, c.actualizado_por AS actualizadoPor
+           c.estado, c.observacion, c.fecha_estado AS fechaEstado, c.actualizado_por AS actualizadoPor,
+           c.cliente_nombre AS clienteNombre, c.cliente_apellido AS clienteApellido, c.cliente_celular AS clienteCelular
     FROM cotizacion c
-    INNER JOIN tipo_servicio ts ON ts.id = c.tipo_servicio_id
-    INNER JOIN tipo_cliente  tc ON tc.id = c.tipo_cliente_id
-    INNER JOIN zona          z  ON z.id  = c.zona_id
+    INNER JOIN tipo_cliente tc ON tc.id = c.tipo_cliente_id
     WHERE c.codigo = @codigo;
 
     SELECT d.producto_id AS productoId, p.nombre, p.categoria, d.cantidad,
@@ -145,10 +257,26 @@ BEGIN
     INNER JOIN productos  p ON p.id = d.producto_id
     WHERE c.codigo = @codigo
     ORDER BY d.id;
+
+    -- Traslados: uno por servicio. Las cotizaciones anteriores tienen un solo traslado, el de la cabecera.
+    SELECT s.orden, t.nombre AS servicio, z.nombre AS zona, s.area_m2 AS areaM2, s.costo_traslado AS costo
+    FROM cotizacion_servicio s
+    INNER JOIN cotizacion    c ON c.id = s.cotizacion_id
+    INNER JOIN tipo_servicio t ON t.id = s.tipo_servicio_id
+    INNER JOIN zona          z ON z.id = s.zona_id
+    WHERE c.codigo = @codigo
+    UNION ALL
+    SELECT 1, dbo.fn_cotizacion_servicios(c.id), z.nombre, c.area_m2, c.costo_traslado
+    FROM cotizacion c
+    INNER JOIN zona z ON z.id = c.zona_id
+    WHERE c.codigo = @codigo
+      AND NOT EXISTS (SELECT 1 FROM cotizacion_servicio s WHERE s.cotizacion_id = c.id)
+    ORDER BY 1;
 END
 GO
 
--- Listado del panel, de la más reciente a la más antigua. Filtros opcionales: estado y texto (código o zona).
+-- Listado del panel, de la más reciente a la más antigua.
+-- Filtros opcionales: estado y texto (código, zona, nombre, apellido o celular del cliente).
 CREATE OR ALTER PROCEDURE usp_cotizacion_admin_list
     @estado VARCHAR(15) = NULL,
     @texto  VARCHAR(60) = NULL
@@ -156,19 +284,23 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SELECT c.id, c.codigo, c.fecha, dbo.fn_cotizacion_servicios(c.id) AS tipoServicio, tc.nombre AS tipoCliente,
-           tc.factor_precio AS factorPrecio, z.nombre AS zona, c.area_m2 AS areaM2,
+           tc.factor_precio AS factorPrecio, dbo.fn_cotizacion_zonas(c.id) AS zona, c.area_m2 AS areaM2,
            c.btu_recomendado AS btuRecomendado, c.subtotal_equipos AS subtotalEquipos,
            c.subtotal_mano_obra AS subtotalManoObra, c.costo_traslado AS costoTraslado, c.total,
-           c.estado, c.observacion, c.fecha_estado AS fechaEstado, c.actualizado_por AS actualizadoPor
+           c.estado, c.observacion, c.fecha_estado AS fechaEstado, c.actualizado_por AS actualizadoPor,
+           c.cliente_nombre AS clienteNombre, c.cliente_apellido AS clienteApellido, c.cliente_celular AS clienteCelular
     FROM cotizacion c
-    INNER JOIN tipo_servicio ts ON ts.id = c.tipo_servicio_id
-    INNER JOIN tipo_cliente  tc ON tc.id = c.tipo_cliente_id
-    INNER JOIN zona          z  ON z.id  = c.zona_id
+    INNER JOIN tipo_cliente tc ON tc.id = c.tipo_cliente_id
     WHERE (@estado IS NULL OR c.estado = @estado)
-      AND (@texto IS NULL OR c.codigo LIKE '%' + @texto + '%' OR z.nombre LIKE '%' + @texto + '%')
+      AND (@texto IS NULL
+           OR c.codigo LIKE '%' + @texto + '%'
+           OR dbo.fn_cotizacion_zonas(c.id) LIKE '%' + @texto + '%'
+           OR CONCAT(c.cliente_nombre, ' ', c.cliente_apellido) LIKE '%' + @texto + '%'
+           OR c.cliente_celular LIKE '%' + @texto + '%')
     ORDER BY c.fecha DESC, c.id DESC;
 END
 GO
+
 
 -- Cambia el estado de una cotización. Devuelve la cantidad de filas actualizadas (0 si no existe).
 CREATE OR ALTER PROCEDURE usp_cotizacion_estado_update

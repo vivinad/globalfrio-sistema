@@ -35,27 +35,63 @@
 
     <div class="gf-cot__panel" *ngIf="catalogo">
 
-      <!-- PASO 1: tipo de servicio -->
-      <div *ngIf="paso === 1">
+      <!-- PASO 1: datos del cliente, para que la empresa se comunique -->
+      <form *ngIf="paso === 1" class="gf-cot__datos" (ngSubmit)="continuarDatos()" novalidate>
+        <h3 class="gf-cot__pregunta">¿A quién le enviamos la cotización?</h3>
+        <p class="gf-cot__nota">Te contactaremos a este número para coordinar el servicio.</p>
+        <div class="gf-cot__campos">
+          <label class="gf-cot__campo" [class.invalido]="datosIntentados && !nombreValido">
+            <span>Nombre</span>
+            <input class="gf-cot__input" name="nombre" autocomplete="given-name" maxlength="60"
+                   placeholder="Ej. María" [(ngModel)]="clienteNombre">
+            <small *ngIf="datosIntentados && !nombreValido">Escribe tu nombre (solo letras).</small>
+          </label>
+          <label class="gf-cot__campo" [class.invalido]="datosIntentados && !apellidoValido">
+            <span>Apellido</span>
+            <input class="gf-cot__input" name="apellido" autocomplete="family-name" maxlength="60"
+                   placeholder="Ej. Quispe" [(ngModel)]="clienteApellido">
+            <small *ngIf="datosIntentados && !apellidoValido">Escribe tu apellido (solo letras).</small>
+          </label>
+          <label class="gf-cot__campo gf-cot__campo--ancho" [class.invalido]="datosIntentados && !celularValido">
+            <span>Celular / WhatsApp</span>
+            <input class="gf-cot__input" name="celular" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="15"
+                   placeholder="Ej. 987 654 321" [(ngModel)]="clienteCelular">
+            <small *ngIf="datosIntentados && !celularValido">Escribe un celular de 9 dígitos que empiece con 9.</small>
+          </label>
+        </div>
+        <div class="gf-actions gf-cot__nav">
+          <button type="submit" class="btn btn-primary btn-marca blueprint">
+            <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+            Continuar
+          </button>
+        </div>
+      </form>
+
+      <!-- PASO 2: tipo de servicio (se puede repetir, p. ej. dos instalaciones) -->
+      <div *ngIf="paso === 2">
         <h3 class="gf-cot__pregunta">{{ agregandoServicio ? '¿Qué otro servicio quieres agregar?' : '¿Qué necesitas?' }}</h3>
         <div class="gf-cot__opciones">
           <button type="button" class="gf-cot__opcion"
                   *ngFor="let op of catalogo.tiposServicio"
                   [class.elegida]="tipoServicio?.codigo === op.codigo"
-                  [disabled]="yaAgregado(op.codigo)"
                   (click)="elegirServicio(op)">
-            <span class="gf-cot__badge" *ngIf="yaAgregado(op.codigo)">Ya agregado</span>
+            <span class="gf-cot__badge" *ngIf="vecesAgregado(op.codigo) as veces">
+              {{ veces === 1 ? 'Ya tienes 1' : 'Ya tienes ' + veces }}
+            </span>
             <strong>{{ op.nombre }}</strong>
             <span>{{ op.descripcion }}</span>
           </button>
         </div>
-        <div class="gf-actions gf-cot__nav" *ngIf="agregandoServicio">
-          <button type="button" class="btn btn-ghost" (click)="cancelarAgregar()">← Volver a mi cotización</button>
+        <div class="gf-actions gf-cot__nav">
+          <button type="button" class="btn btn-ghost" *ngIf="agregandoServicio; else volverDatos" (click)="cancelarAgregar()">← Volver a mi cotización</button>
+          <ng-template #volverDatos>
+            <button type="button" class="btn btn-ghost" (click)="paso = 1">← Volver</button>
+          </ng-template>
         </div>
       </div>
 
-      <!-- PASO 2: tipo de lugar -->
-      <div *ngIf="paso === 2">
+      <!-- PASO 3: tipo de lugar -->
+      <div *ngIf="paso === 3">
         <h3 class="gf-cot__pregunta">¿Para qué tipo de lugar es?</h3>
         <div class="gf-cot__opciones">
           <button type="button" class="gf-cot__opcion"
@@ -67,12 +103,12 @@
           </button>
         </div>
         <div class="gf-actions gf-cot__nav">
-          <button type="button" class="btn btn-ghost" (click)="paso = 1">← Volver</button>
+          <button type="button" class="btn btn-ghost" (click)="paso = 2">← Volver</button>
         </div>
       </div>
 
-      <!-- PASO 3: detalles -->
-      <div *ngIf="paso === 3">
+      <!-- PASO 4: detalles -->
+      <div *ngIf="paso === 4">
         <h3 class="gf-cot__pregunta">
           {{ tipoServicio?.nombre }} · {{ tipoCliente?.nombre }}
         </h3>
@@ -147,8 +183,8 @@
           </div>
         </ng-container>
 
-        <!-- Zona -->
-        <label class="gf-cot__label" for="zona">¿En qué zona estás?</label>
+        <!-- Zona de este servicio: cada servicio cobra su propio traslado -->
+        <label class="gf-cot__label" for="zona">{{ agregandoServicio ? '¿En qué zona se hará este servicio?' : '¿En qué zona estás?' }}</label>
         <select id="zona" class="gf-cot__input" [(ngModel)]="zonaId">
           <option [ngValue]="null" disabled>Elige tu zona</option>
           <option *ngFor="let z of catalogo.zonas" [ngValue]="z.id">
@@ -157,7 +193,7 @@
         </select>
 
         <div class="gf-actions gf-cot__nav">
-          <button type="button" class="btn btn-ghost" (click)="paso = agregandoServicio ? 1 : 2">← Volver</button>
+          <button type="button" class="btn btn-ghost" (click)="paso = agregandoServicio ? 2 : 3">← Volver</button>
           <button type="button" class="btn btn-primary btn-marca blueprint"
                   [disabled]="!puedeVerPrecio || cargando" (click)="verPrecio()">
             <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
@@ -166,11 +202,11 @@
         </div>
       </div>
 
-      <!-- PASO 4: precio estimado -->
-      <div *ngIf="paso === 4 && resultado">
+      <!-- PASO 5: precio estimado -->
+      <div *ngIf="paso === 5 && resultado">
         <h3 class="gf-cot__pregunta">Tu precio estimado</h3>
         <p class="gf-cot__nota">
-          {{ resultado.tipoServicio }} · {{ resultado.tipoCliente }} · {{ resultado.zona }}
+          Para <strong>{{ nombreCompleto }}</strong> · {{ resultado.tipoServicio }} · {{ resultado.tipoCliente }} · {{ resultado.zona }}
           <ng-container *ngIf="guardada"> · Código <strong>{{ guardada.codigo }}</strong></ng-container>
         </p>
 
@@ -185,13 +221,20 @@
               <td>S/ {{ l.precioUnitario | number:'1.2-2' }}</td>
               <td>S/ {{ l.subtotal | number:'1.2-2' }}</td>
             </tr>
+            <!-- Un traslado por servicio: cada servicio es una visita a su zona -->
+            <tr *ngFor="let t of resultado.traslados" class="gf-cot__fila-traslado">
+              <td>Traslado · {{ t.servicio }} · {{ t.zona }}</td>
+              <td>1</td>
+              <td>S/ {{ t.costo | number:'1.2-2' }}</td>
+              <td>S/ {{ t.costo | number:'1.2-2' }}</td>
+            </tr>
           </tbody>
         </table>
 
         <dl class="gf-cot__totales">
           <div><dt>Equipos</dt><dd>S/ {{ resultado.subtotalEquipos | number:'1.2-2' }}</dd></div>
           <div><dt>Mano de obra</dt><dd>S/ {{ resultado.subtotalManoObra | number:'1.2-2' }}</dd></div>
-          <div><dt>Traslado</dt><dd>S/ {{ resultado.costoTraslado | number:'1.2-2' }}</dd></div>
+          <div><dt>{{ resultado.traslados.length > 1 ? 'Traslados (' + resultado.traslados.length + ')' : 'Traslado' }}</dt><dd>S/ {{ resultado.costoTraslado | number:'1.2-2' }}</dd></div>
           <div class="gf-cot__total"><dt>Total estimado</dt><dd>S/ {{ resultado.total | number:'1.2-2' }}</dd></div>
         </dl>
         <p class="gf-cot__nota">Precios en soles con IGV incluido. Es un precio estimado: el técnico lo confirma en la visita.</p>
@@ -200,7 +243,7 @@
         <div class="gf-cot__agregar" *ngIf="puedeAgregarServicio">
           <div>
             <strong>¿Necesitas algo más?</strong>
-            <span>Agrega otro servicio a esta misma cotización: un solo código, un solo PDF y el traslado se cobra una vez.</span>
+            <span>Agrega otro servicio a esta misma cotización, aunque sea del mismo tipo: un solo código y un solo PDF. Cada servicio suma el traslado de su zona.</span>
           </div>
           <button type="button" class="btn btn-linea" [disabled]="cargando" (click)="agregarOtroServicio()">
             + Seguir cotizando

@@ -43,15 +43,21 @@ export interface ItemCotizacion {
   cantidad: number;
 }
 
-/** Un servicio dentro de la cotización (una cotización puede combinar varios). */
+/** Un servicio dentro de la cotización (puede combinar varios, aunque se repita el tipo). Cada uno cobra el traslado de su zona. */
 export interface BloqueServicio {
   tipoServicio: string;
+  zonaId: number;
   areaM2: number | null;
   items: ItemCotizacion[];
 }
 
 export interface CotizacionRequest {
+  /** Datos de contacto del cliente: obligatorios para guardar. */
+  clienteNombre: string;
+  clienteApellido: string;
+  clienteCelular: string;
   tipoCliente: string;
+  /** Zona del primer servicio (cada servicio lleva la suya en servicios[].zonaId). */
   zonaId: number;
   servicios: BloqueServicio[];
 }
@@ -63,6 +69,14 @@ export interface LineaCotizacion {
   cantidad: number;
   precioUnitario: number;
   subtotal: number;
+}
+
+/** Traslado de un servicio: cada servicio es una visita y cobra el traslado de su zona. */
+export interface TrasladoCotizacion {
+  orden: number;
+  servicio: string;
+  zona: string;
+  costo: number;
 }
 
 export interface CotizacionResponse {
@@ -77,8 +91,14 @@ export interface CotizacionResponse {
   lineas: LineaCotizacion[];
   subtotalEquipos: number;
   subtotalManoObra: number;
+  /** Suma de los traslados. */
   costoTraslado: number;
+  traslados: TrasladoCotizacion[];
   total: number;
+  /** Datos del cliente: vienen al guardar y en el panel; la consulta pública no los muestra. */
+  clienteNombre?: string | null;
+  clienteApellido?: string | null;
+  clienteCelular?: string | null;
   /** PENDIENTE | APROBADA | RECHAZADA (null mientras no se guarda). */
   estado?: string | null;
   /** Solo en el panel administrativo. */
