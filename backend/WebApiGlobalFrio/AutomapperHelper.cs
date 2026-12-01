@@ -26,6 +26,7 @@ namespace WebApiGlobalFrio
             CreateMap<ZonaBE, ZonaDTO>();
             CreateMap<ProductoBE, ProductoCotizadorDTO>();
             CreateMap<DetalleCotizacionBE, LineaCotizacionDTO>();
+            CreateMap<TrasladoCotizacionBE, TrasladoCotizacionDTO>();
             CreateMap<CotizacionBE, CotizacionResponseDTO>()
                 .ForMember(d => d.lineas, o => o.MapFrom(s => s.detalles));
 

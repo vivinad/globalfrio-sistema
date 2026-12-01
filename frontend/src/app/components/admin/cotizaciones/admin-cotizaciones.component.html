@@ -26,7 +26,7 @@
   <div class="gf-adm-herramientas">
     <label class="gf-adm-buscar">
       <span class="material-icons" aria-hidden="true">search</span>
-      <input type="search" [(ngModel)]="texto" placeholder="Buscar por código, servicio, lugar o zona" aria-label="Buscar cotización">
+      <input type="search" [(ngModel)]="texto" placeholder="Buscar por código, cliente, celular, servicio o zona" aria-label="Buscar cotización">
     </label>
     <span class="gf-adm-contador">{{ filtradas.length }} de {{ cotizaciones.length }}</span>
   </div>
@@ -38,7 +38,7 @@
     <table class="gf-adm-tabla">
       <thead>
         <tr>
-          <th>Código</th><th>Fecha</th><th>Servicio</th><th>Lugar</th><th>Zona</th>
+          <th>Código</th><th>Fecha</th><th>Cliente</th><th>Servicio</th><th>Lugar</th><th>Zona</th>
           <th class="num">Total</th><th>Estado</th><th><span class="visually-hidden">Acciones</span></th>
         </tr>
       </thead>
@@ -46,7 +46,22 @@
         <tr *ngFor="let c of filtradas" (click)="abrir(c)" class="clicable">
           <td class="codigo">{{ c.codigo }}</td>
           <td class="nowrap">{{ c.fecha | date:'dd/MM/yyyy HH:mm' }}</td>
-          <td>{{ c.tipoServicio }}</td>
+          <td class="cliente">
+            <ng-container *ngIf="c.clienteNombre; else sinCliente">
+              <strong>{{ c.clienteNombre }} {{ c.clienteApellido }}</strong>
+              <a *ngIf="c.clienteCelular" class="gf-adm-wsp" [href]="enlaceWhatsapp(c)" target="_blank" rel="noopener noreferrer"
+                 (click)="$event.stopPropagation()" [title]="'Escribir por WhatsApp a ' + c.clienteNombre">
+                <span class="material-icons" aria-hidden="true">chat</span>{{ celular(c) }}
+              </a>
+            </ng-container>
+            <ng-template #sinCliente><span class="gf-adm-sin-dato">Sin datos</span></ng-template>
+          </td>
+          <td>
+            {{ c.tipoServicio }}
+            <span class="gf-adm-alerta" *ngIf="c.equipoMenor" title="El cliente eligió equipos menores a lo que necesita su ambiente">
+              <span class="material-icons" aria-hidden="true">warning_amber</span> Equipo menor
+            </span>
+          </td>
           <td>{{ c.tipoCliente }}</td>
           <td>{{ c.zona }}</td>
           <td class="num">S/ {{ c.total | number:'1.2-2' }}</td>
@@ -62,12 +77,12 @@
           </td>
         </tr>
         <tr *ngIf="!cargando && filtradas.length === 0">
-          <td colspan="8" class="vacio">
+          <td colspan="9" class="vacio">
             {{ cotizaciones.length === 0 ? 'Todavía no hay cotizaciones.' : 'Ninguna cotización coincide con el filtro.' }}
           </td>
         </tr>
         <tr *ngIf="cargando && cotizaciones.length === 0">
-          <td colspan="8" class="vacio">Cargando…</td>
+          <td colspan="9" class="vacio">Cargando…</td>
         </tr>
       </tbody>
     </table>
@@ -102,8 +117,17 @@
         </ng-template>
       </section>
 
-      <!-- Estado -->
+      <!-- Cliente y estado -->
       <aside class="gf-adm-estado">
+        <div class="gf-adm-cliente" *ngIf="seleccionada.clienteNombre">
+          <h3>Cliente</h3>
+          <p><strong>{{ seleccionada.clienteNombre }} {{ seleccionada.clienteApellido }}</strong></p>
+          <a *ngIf="seleccionada.clienteCelular" class="btn btn-linea gf-adm-btn-sm" [href]="enlaceWhatsapp(seleccionada)"
+             target="_blank" rel="noopener noreferrer">
+            <span class="material-icons" aria-hidden="true">chat</span> WhatsApp {{ celular(seleccionada) }}
+          </a>
+        </div>
+
         <h3>Estado</h3>
         <div class="gf-adm-estado__opciones" role="radiogroup" aria-label="Estado de la cotización">
           <label *ngFor="let e of estados" class="gf-adm-estado__opcion gf-adm-estado__opcion--{{ e.codigo | lowercase }}"
@@ -146,6 +170,7 @@
     <span class="gf-adm-confirmar__icono material-icons" aria-hidden="true">delete_forever</span>
     <h2 id="titulo-eliminar">¿Eliminar la cotización {{ porEliminar.codigo }}?</h2>
     <p>
+      <ng-container *ngIf="porEliminar.clienteNombre">{{ porEliminar.clienteNombre }} {{ porEliminar.clienteApellido }} ·</ng-container>
       {{ porEliminar.tipoServicio }} · {{ porEliminar.tipoCliente }} · {{ porEliminar.zona }} ·
       <strong>S/ {{ porEliminar.total | number:'1.2-2' }}</strong>
     </p>

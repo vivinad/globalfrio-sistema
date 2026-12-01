@@ -73,8 +73,21 @@ export class AdminCotizacionesComponent implements OnInit {
     const texto = this.texto.trim().toLowerCase();
     return this.cotizaciones.filter(c =>
       (!this.filtroEstado || c.estado === this.filtroEstado) &&
-      (!texto || [c.codigo, c.tipoServicio, c.tipoCliente, c.zona].some(v => (v ?? '').toLowerCase().includes(texto)))
+      (!texto || [c.codigo, c.tipoServicio, c.tipoCliente, c.zona,
+                  `${c.clienteNombre ?? ''} ${c.clienteApellido ?? ''}`, c.clienteCelular]
+        .some(v => (v ?? '').toLowerCase().includes(texto)))
     );
+  }
+
+  /** 987654321 → 987 654 321 */
+  celular(c: CotizacionResponse): string {
+    return (c.clienteCelular ?? '').replace(/^(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3');
+  }
+
+  /** Chat de WhatsApp con el cliente, con un saludo que menciona su cotización. */
+  enlaceWhatsapp(c: CotizacionResponse): string {
+    const mensaje = `Hola ${c.clienteNombre ?? ''}, te escribimos de Global Frío por tu cotización ${c.codigo}.`;
+    return `https://wa.me/51${c.clienteCelular}?text=${encodeURIComponent(mensaje)}`;
   }
 
   filtrar(estado: EstadoCotizacion | null): void {

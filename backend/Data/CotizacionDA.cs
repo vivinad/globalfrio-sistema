@@ -42,6 +42,10 @@ namespace Data
                     p.Add("subtotal_mano_obra", cotizacion.subtotalManoObra);
                     p.Add("costo_traslado", cotizacion.costoTraslado);
                     p.Add("total", cotizacion.total);
+                    p.Add("cliente_nombre", cotizacion.clienteNombre);
+                    p.Add("cliente_apellido", cotizacion.clienteApellido);
+                    p.Add("cliente_celular", cotizacion.clienteCelular);
+                    p.Add("acepta_datos", cotizacion.aceptaDatos);
 
                     var registrada = sqlCn.QueryFirst<Entity.CotizacionBE>(sqlQuery, p, tx, commandType: CommandType.StoredProcedure);
                     cotizacion.id = registrada.id;
@@ -58,6 +62,22 @@ namespace Data
                         pd.Add("precio_unitario", detalle.precioUnitario);
                         pd.Add("subtotal", detalle.subtotal);
                         sqlCn.Execute(sqlQuery, pd, tx, commandType: CommandType.StoredProcedure);
+                    }
+
+                    // Un registro por servicio, con su zona y su traslado.
+                    sqlQuery = "usp_cotizacion_servicio_insert";
+                    foreach (var traslado in cotizacion.traslados)
+                    {
+                        var pt = new DynamicParameters();
+                        pt.Add("cotizacion_id", cotizacion.id);
+                        pt.Add("orden", traslado.orden);
+                        pt.Add("tipo_servicio_id", traslado.tipoServicioId);
+                        pt.Add("zona_id", traslado.zonaId);
+                        pt.Add("area_m2", traslado.areaM2);
+                        pt.Add("costo_traslado", traslado.costo);
+                        pt.Add("area_cubierta_m2", traslado.areaCubiertaM2);
+                        pt.Add("equipo_menor", traslado.equipoMenor);
+                        sqlCn.Execute(sqlQuery, pt, tx, commandType: CommandType.StoredProcedure);
                     }
 
                     tx.Commit();
@@ -85,6 +105,7 @@ namespace Data
                     return null;
                 }
                 cotizacion.detalles = resultado.Read<Entity.DetalleCotizacionBE>().ToList();
+                cotizacion.traslados = resultado.Read<Entity.TrasladoCotizacionBE>().ToList();
                 return cotizacion;
             }
         }

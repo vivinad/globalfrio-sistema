@@ -21,6 +21,12 @@ namespace DTO
         public decimal subtotalManoObra { get; set; }
         public decimal costoTraslado { get; set; }
         public decimal total { get; set; }
+        public string clienteNombre { get; set; }
+        public string clienteApellido { get; set; }
+        public string clienteCelular { get; set; }
+        /// <summary>Algún servicio tiene equipos que no alcanzan para el ambiente y el cliente lo confirmó.</summary>
+        public bool equipoMenor { get; set; }
+        public List<TrasladoCotizacionDTO> traslados { get; set; }
         public string estado { get; set; }
         public string observacion { get; set; }
         public DateTime? fechaEstado { get; set; }

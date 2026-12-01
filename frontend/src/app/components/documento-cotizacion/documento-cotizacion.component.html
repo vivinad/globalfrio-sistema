@@ -8,6 +8,10 @@
 </div>
 <h2>Cotización {{ cotizacion.codigo }}</h2>
 <p>Fecha: {{ cotizacion.fecha | date:'dd/MM/yyyy HH:mm' }}</p>
+<p *ngIf="cotizacion.clienteNombre">
+  Cliente: <strong>{{ cotizacion.clienteNombre }} {{ cotizacion.clienteApellido }}</strong>
+  <ng-container *ngIf="cotizacion.clienteCelular"> · Celular: {{ celularVisible }}</ng-container>
+</p>
 <p>Servicio: {{ cotizacion.tipoServicio }} · Lugar: {{ cotizacion.tipoCliente }} · Zona: {{ cotizacion.zona }}
   <ng-container *ngIf="cotizacion.areaM2"> · Ambiente: {{ cotizacion.areaM2 }} m²</ng-container>
 </p>
@@ -26,14 +30,24 @@
       <td>{{ l.nombre }}</td><td>{{ l.cantidad }}</td>
       <td>{{ l.precioUnitario | number:'1.2-2' }}</td><td>{{ l.subtotal | number:'1.2-2' }}</td>
     </tr>
+    <tr *ngFor="let t of cotizacion.traslados">
+      <td>Traslado · {{ t.servicio }} · {{ t.zona }}</td><td>1</td>
+      <td>{{ t.costo | number:'1.2-2' }}</td><td>{{ t.costo | number:'1.2-2' }}</td>
+    </tr>
   </tbody>
 </table>
 <table class="gf-cot-print__totales">
   <tr><td>Equipos</td><td>S/ {{ cotizacion.subtotalEquipos | number:'1.2-2' }}</td></tr>
   <tr><td>Mano de obra</td><td>S/ {{ cotizacion.subtotalManoObra | number:'1.2-2' }}</td></tr>
-  <tr><td>Traslado</td><td>S/ {{ cotizacion.costoTraslado | number:'1.2-2' }}</td></tr>
+  <tr><td>{{ cotizacion.traslados.length > 1 ? 'Traslados (' + cotizacion.traslados.length + ')' : 'Traslado' }}</td><td>S/ {{ cotizacion.costoTraslado | number:'1.2-2' }}</td></tr>
   <tr><th>Total estimado</th><th>S/ {{ cotizacion.total | number:'1.2-2' }}</th></tr>
 </table>
+<ng-container *ngFor="let t of cotizacion.traslados">
+  <p class="gf-cot-print__alerta" *ngIf="t.equipoMenor">
+    ⚠️ Equipo menor al recomendado — {{ t.servicio }} ({{ t.zona }}): los equipos elegidos enfrían hasta
+    {{ t.areaCubiertaM2 }} m² y el ambiente tiene {{ t.areaM2 }} m². El cliente confirmó esta elección.
+  </p>
+</ng-container>
 <p class="gf-cot-print__nota">
   Precios en soles con IGV incluido. Precio estimado sujeto a confirmación en la visita técnica.
   Para concretar tu servicio escríbenos por WhatsApp al {{ configService.contacto.telefonoVisible }}

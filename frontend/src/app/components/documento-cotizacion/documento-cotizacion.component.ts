@@ -18,6 +18,11 @@ export class DocumentoCotizacionComponent {
 
   constructor(public configService: ConfigService) {}
 
+  /** 987654321 → 987 654 321 */
+  get celularVisible(): string {
+    return (this.cotizacion.clienteCelular ?? '').replace(/^(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3');
+  }
+
   get nombreEstado(): string {
     switch (this.cotizacion.estado) {
       case 'APROBADA': return 'Aprobada';

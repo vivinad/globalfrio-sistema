@@ -229,3 +229,57 @@
     position: static;
   }
 }
+
+/* ---------- Datos del cliente ---------- */
+.gf-adm-tabla .cliente strong {
+  display: block;
+  white-space: nowrap;
+}
+.gf-adm-wsp {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--gf-accent-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.gf-adm-wsp:hover {
+  text-decoration: underline;
+}
+.gf-adm-wsp .material-icons {
+  font-size: 15px;
+}
+.gf-adm-sin-dato {
+  color: var(--gf-text-mute);
+  font-size: 13px;
+}
+.gf-adm-cliente {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--gf-line);
+}
+.gf-adm-cliente p {
+  margin: 0;
+}
+
+/* ---------- Equipo menor al recomendado ---------- */
+.gf-adm-alerta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 3px;
+  padding: 1px 8px;
+  border-radius: var(--gf-pill);
+  background: rgba(251, 191, 36, 0.14);
+  color: #d97706;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.gf-adm-alerta .material-icons {
+  font-size: 14px;
+}
