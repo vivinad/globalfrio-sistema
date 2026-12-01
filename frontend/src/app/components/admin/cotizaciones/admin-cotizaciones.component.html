@@ -56,7 +56,12 @@
             </ng-container>
             <ng-template #sinCliente><span class="gf-adm-sin-dato">Sin datos</span></ng-template>
           </td>
-          <td>{{ c.tipoServicio }}</td>
+          <td>
+            {{ c.tipoServicio }}
+            <span class="gf-adm-alerta" *ngIf="c.equipoMenor" title="El cliente eligió equipos menores a lo que necesita su ambiente">
+              <span class="material-icons" aria-hidden="true">warning_amber</span> Equipo menor
+            </span>
+          </td>
           <td>{{ c.tipoCliente }}</td>
           <td>{{ c.zona }}</td>
           <td class="num">S/ {{ c.total | number:'1.2-2' }}</td>

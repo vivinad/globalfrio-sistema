@@ -22,6 +22,7 @@ interface BloqueCotizado {
   recomendacion: RecomendacionEquipo | null;
   equipoId: number | null;
   cantidadEquipos: number;
+  confirmaEquipoMenor: boolean;
   capacidadBtu: number | null;
   servicios: ProductoCotizador[];
   seleccionados: number[];
@@ -55,6 +56,8 @@ export class CotizadorComponent implements OnInit, OnDestroy {
   clienteNombre = '';
   clienteApellido = '';
   clienteCelular = '';
+  /** Consentimiento para usar los datos de contacto (Ley N.° 29733). Obligatorio para continuar. */
+  aceptaDatos = false;
   /** Se marcan los campos con error recién cuando intenta continuar. */
   datosIntentados = false;
 
@@ -68,6 +71,10 @@ export class CotizadorComponent implements OnInit, OnDestroy {
   recomendacion: RecomendacionEquipo | null = null;
   /** Aviso en modal cuando ningún equipo cubre el área (ambientes grandes): lleva a WhatsApp. */
   avisoAreaGrande: string | null = null;
+  /** Advertencia: los equipos elegidos no alcanzan para el área del ambiente. */
+  avisoCapacidad = false;
+  /** El cliente confirmó que quiere esos equipos aunque no alcancen (la cotización queda marcada). */
+  confirmaEquipoMenor = false;
   equipoId: number | null = null;
   cantidadEquipos = 1;
 
@@ -128,6 +135,10 @@ export class CotizadorComponent implements OnInit, OnDestroy {
       this.cerrarAvisoArea();
       return;
     }
+    if (this.avisoCapacidad) {
+      this.cerrarAvisoCapacidad();
+      return;
+    }
     if (this.cotizadorModal.visible) {
       this.cerrar();
     }
@@ -166,7 +177,7 @@ export class CotizadorComponent implements OnInit, OnDestroy {
   }
 
   get datosValidos(): boolean {
-    return this.nombreValido && this.apellidoValido && this.celularValido;
+    return this.nombreValido && this.apellidoValido && this.celularValido && this.aceptaDatos;
   }
 
   get nombreCompleto(): string {
@@ -269,6 +280,7 @@ export class CotizadorComponent implements OnInit, OnDestroy {
       recomendacion: this.recomendacion,
       equipoId: this.equipoId,
       cantidadEquipos: this.cantidadEquipos,
+      confirmaEquipoMenor: this.confirmaEquipoMenor,
       capacidadBtu: this.capacidadBtu,
       servicios: this.servicios,
       seleccionados: [...this.seleccionados],
@@ -283,6 +295,7 @@ export class CotizadorComponent implements OnInit, OnDestroy {
     this.recomendacion = b.recomendacion;
     this.equipoId = b.equipoId;
     this.cantidadEquipos = b.cantidadEquipos;
+    this.confirmaEquipoMenor = b.confirmaEquipoMenor;
     this.capacidadBtu = b.capacidadBtu;
     this.servicios = b.servicios;
     this.seleccionados = new Set(b.seleccionados);
@@ -332,7 +345,85 @@ export class CotizadorComponent implements OnInit, OnDestroy {
 
   seleccionarEquipo(equipo: ProductoCotizador): void {
     this.equipoId = equipo.id;
+    this.confirmaEquipoMenor = false;
     this.cargarServicios(equipo.capacidadBtu, true);
+    this.revisarCapacidad();
+  }
+
+  cambiarCantidad(cantidad: number): void {
+    this.cantidadEquipos = cantidad;
+    this.confirmaEquipoMenor = false;
+    this.revisarCapacidad();
+  }
+
+  // ------------------------------------------------------------ regla: los equipos deben cubrir el ambiente
+
+  get equipoElegido(): ProductoCotizador | null {
+    return this.catalogo?.equipos.find(e => e.id === this.equipoId) ?? null;
+  }
+
+  /** m² que enfrían los equipos elegidos (área máxima del equipo × cantidad). */
+  get areaCubierta(): number {
+    return (this.equipoElegido?.areaMaxM2 ?? 0) * this.cantidadEquipos;
+  }
+
+  /** true si hay área y equipo, y los equipos no alcanzan para el ambiente. */
+  get coberturaInsuficiente(): boolean {
+    return this.esInstalacion && !!this.areaM2 && this.areaM2 > 0 && !!this.equipoElegido
+      && this.areaCubierta < this.areaM2;
+  }
+
+  /** El equipo más pequeño que, solo, cubre el ambiente (null si ninguno alcanza). */
+  get equipoParaArea(): ProductoCotizador | null {
+    if (!this.catalogo || !this.areaM2) {
+      return null;
+    }
+    return [...this.catalogo.equipos]
+      .filter(e => (e.areaMaxM2 ?? 0) >= this.areaM2!)
+      .sort((a, b) => (a.areaMaxM2 ?? 0) - (b.areaMaxM2 ?? 0))[0] ?? null;
+  }
+
+  /** Cuántos equipos como el elegido hacen falta para cubrir el ambiente. */
+  get equiposNecesarios(): number {
+    const area = this.equipoElegido?.areaMaxM2 ?? 0;
+    return area > 0 && this.areaM2 ? Math.ceil(this.areaM2 / area) : 0;
+  }
+
+  /** Abre la advertencia si los equipos no alcanzan y el cliente todavía no lo confirmó. */
+  private revisarCapacidad(): boolean {
+    this.avisoCapacidad = this.coberturaInsuficiente && !this.confirmaEquipoMenor;
+    return this.avisoCapacidad;
+  }
+
+  usarEquipoParaArea(): void {
+    const equipo = this.equipoParaArea;
+    this.avisoCapacidad = false;
+    if (equipo) {
+      this.cantidadEquipos = 1;
+      this.seleccionarEquipo(equipo);
+    }
+  }
+
+  llevarEquiposNecesarios(): void {
+    this.cantidadEquipos = this.equiposNecesarios;
+    this.confirmaEquipoMenor = false;
+    this.avisoCapacidad = false;
+  }
+
+  confirmarEquipoMenor(): void {
+    this.confirmaEquipoMenor = true;
+    this.avisoCapacidad = false;
+  }
+
+  cerrarAvisoCapacidad(): void {
+    this.avisoCapacidad = false;
+  }
+
+  get enlaceWhatsappCapacidad(): string {
+    const mensaje =
+      `Hola Global Frío, soy ${this.nombreCompleto}. Mi ambiente tiene ${this.areaM2} m² y quiero ` +
+      `un equipo de ${this.equipoElegido?.capacidadBtu ?? ''} BTU. ¿Me pueden asesorar?`;
+    return `https://wa.me/${this.configService.contacto.telefonoInternacional}?text=${encodeURIComponent(mensaje)}`;
   }
 
   cambiarCapacidad(btu: number | null): void {
@@ -386,7 +477,7 @@ export class CotizadorComponent implements OnInit, OnDestroy {
   }
 
   verPrecio(): void {
-    if (!this.puedeVerPrecio) {
+    if (!this.puedeVerPrecio || this.revisarCapacidad()) {
       return;
     }
     this.cargando = true;
@@ -503,10 +594,12 @@ export class CotizadorComponent implements OnInit, OnDestroy {
       clienteNombre: this.clienteNombre.trim(),
       clienteApellido: this.clienteApellido.trim(),
       clienteCelular: this.celularLimpio,
+      aceptaDatos: this.aceptaDatos,
       tipoCliente: this.tipoCliente!.codigo,
       zonaId: bloques[0]?.zonaId ?? this.zonaId!,
       servicios: bloques.map(b => ({
-        tipoServicio: b.tipoServicio.codigo, zonaId: b.zonaId, areaM2: b.areaM2, items: b.items
+        tipoServicio: b.tipoServicio.codigo, zonaId: b.zonaId, areaM2: b.areaM2, items: b.items,
+        confirmaEquipoMenor: b.confirmaEquipoMenor
       }))
     };
   }
@@ -522,6 +615,8 @@ export class CotizadorComponent implements OnInit, OnDestroy {
     this.areaM2 = null;
     this.recomendacion = null;
     this.avisoAreaGrande = null;
+    this.avisoCapacidad = false;
+    this.confirmaEquipoMenor = false;
     this.equipoId = null;
     this.cantidadEquipos = 1;
     this.capacidadBtu = null;

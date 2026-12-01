@@ -59,6 +59,14 @@
             <small *ngIf="datosIntentados && !celularValido">Escribe un celular de 9 dígitos que empiece con 9.</small>
           </label>
         </div>
+        <label class="gf-cot__consentimiento" [class.invalido]="datosIntentados && !aceptaDatos">
+          <input type="checkbox" name="aceptaDatos" [(ngModel)]="aceptaDatos">
+          <span>
+            Acepto que Global Frío use mi nombre y mi celular solo para atender esta cotización y comunicarse conmigo.
+            No se comparten con terceros (Ley N.° 29733).
+          </span>
+        </label>
+        <small class="gf-cot__consentimiento-error" *ngIf="datosIntentados && !aceptaDatos">Para continuar, marca la casilla.</small>
         <div class="gf-actions gf-cot__nav">
           <button type="submit" class="btn btn-primary btn-marca blueprint">
             <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
@@ -147,7 +155,7 @@
 
           <div class="gf-cot__fila" *ngIf="equipoId">
             <label class="gf-cot__label" for="cantidad">Cantidad de equipos</label>
-            <select id="cantidad" class="gf-cot__input gf-cot__input--corto" [(ngModel)]="cantidadEquipos">
+            <select id="cantidad" class="gf-cot__input gf-cot__input--corto" [ngModel]="cantidadEquipos" (ngModelChange)="cambiarCantidad($event)">
               <option *ngFor="let n of [1, 2, 3, 4, 5]" [ngValue]="n">{{ n }}</option>
             </select>
           </div>
@@ -237,6 +245,12 @@
           <div><dt>{{ resultado.traslados.length > 1 ? 'Traslados (' + resultado.traslados.length + ')' : 'Traslado' }}</dt><dd>S/ {{ resultado.costoTraslado | number:'1.2-2' }}</dd></div>
           <div class="gf-cot__total"><dt>Total estimado</dt><dd>S/ {{ resultado.total | number:'1.2-2' }}</dd></div>
         </dl>
+        <ng-container *ngFor="let t of resultado.traslados">
+          <p class="gf-cot__alerta" *ngIf="t.equipoMenor">
+            ⚠️ {{ t.servicio }} ({{ t.zona }}): los equipos elegidos enfrían hasta {{ t.areaCubiertaM2 }} m² y tu ambiente tiene
+            {{ t.areaM2 }} m². Confirmaste que lo quieres así; el técnico lo revisará contigo.
+          </p>
+        </ng-container>
         <p class="gf-cot__nota">Precios en soles con IGV incluido. Es un precio estimado: el técnico lo confirma en la visita.</p>
 
         <!-- Seguir cotizando: suma otro servicio a esta misma cotización -->
@@ -281,6 +295,40 @@
         Escribir por WhatsApp
       </a>
     </div>
+  </div>
+</div>
+
+<!-- Aviso: los equipos elegidos no alcanzan para el área del ambiente -->
+<div class="gf-cot-aviso" *ngIf="avisoCapacidad && (cotizadorModal.visible$ | async)" (click)="cerrarAvisoCapacidad()">
+  <div class="gf-cot-aviso__panel" role="alertdialog" aria-modal="true"
+       aria-labelledby="gf-cot-cap-titulo" aria-describedby="gf-cot-cap-texto"
+       (click)="$event.stopPropagation()">
+    <button type="button" class="gf-cot-aviso__volver" (click)="cerrarAvisoCapacidad()" aria-label="Volver a elegir" title="Volver">
+      <span class="material-icons" aria-hidden="true">arrow_back</span>
+    </button>
+    <span class="gf-cot-aviso__icono gf-cot-aviso__icono--alerta material-icons" aria-hidden="true">warning_amber</span>
+    <h3 id="gf-cot-cap-titulo">Este equipo no alcanza para tu ambiente</h3>
+    <p id="gf-cot-cap-texto">
+      {{ cantidadEquipos === 1 ? 'El equipo de ' : cantidadEquipos + ' equipos de ' }}{{ equipoElegido?.capacidadBtu | number:'1.0-0' }} BTU
+      {{ cantidadEquipos === 1 ? 'enfría' : 'enfrían' }} hasta <strong>{{ areaCubierta }} m²</strong>
+      y tu ambiente tiene <strong>{{ areaM2 }} m²</strong>: no lo enfriaría bien.
+    </p>
+    <div class="gf-cot-aviso__acciones">
+      <button type="button" class="btn btn-primary btn-marca blueprint" *ngIf="equipoParaArea as eq" (click)="usarEquipoParaArea()">
+        Usar el recomendado ({{ eq.capacidadBtu | number:'1.0-0' }} BTU)
+      </button>
+      <button type="button" class="btn btn-linea" *ngIf="equiposNecesarios > cantidadEquipos && equiposNecesarios <= 5"
+              (click)="llevarEquiposNecesarios()">
+        Llevar {{ equiposNecesarios }} equipos de {{ equipoElegido?.capacidadBtu | number:'1.0-0' }} BTU
+      </button>
+      <a class="btn btn-linea" [href]="enlaceWhatsappCapacidad" target="_blank" rel="noopener noreferrer">
+        Consultar por WhatsApp
+      </a>
+      <button type="button" class="btn btn-ghost gf-cot-aviso__igual" (click)="confirmarEquipoMenor()">
+        Sí, lo quiero igual
+      </button>
+    </div>
+    <p class="gf-cot-aviso__pie">Si eliges «Sí, lo quiero igual», tu cotización indicará que el equipo es menor al recomendado.</p>
   </div>
 </div>
 

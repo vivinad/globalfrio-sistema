@@ -15,6 +15,8 @@ namespace DTO
         public string clienteNombre { get; set; }
         public string clienteApellido { get; set; }
         public string clienteCelular { get; set; }
+        /// <summary>El cliente aceptó que se usen sus datos para atender la cotización (Ley N.° 29733).</summary>
+        public bool aceptaDatos { get; set; }
         public string tipoServicio { get; set; }
         public string tipoCliente { get; set; }
         public long zonaId { get; set; }

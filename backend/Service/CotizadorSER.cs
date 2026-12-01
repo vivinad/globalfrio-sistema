@@ -142,6 +142,7 @@ namespace Service
                 clienteNombre = request.clienteNombre?.Trim(),
                 clienteApellido = request.clienteApellido?.Trim(),
                 clienteCelular = soloDigitos(request.clienteCelular),
+                aceptaDatos = request.aceptaDatos,
                 tipoClienteId = tipoCliente.id,
                 tipoCliente = tipoCliente.nombre,
                 factorPrecio = tipoCliente.factorPrecio
@@ -168,7 +169,7 @@ namespace Service
                 }
 
                 // Cada servicio es una visita: cobra el traslado de su zona.
-                cotizacion.traslados.Add(new Entity.TrasladoCotizacionBE
+                var servicioCotizado = new Entity.TrasladoCotizacionBE
                 {
                     orden = cotizacion.traslados.Count + 1,
                     tipoServicioId = tipoServicio.id,
@@ -177,8 +178,11 @@ namespace Service
                     zona = zona.nombre,
                     areaM2 = bloque.areaM2,
                     costo = zona.costoTraslado
-                });
+                };
+                cotizacion.traslados.Add(servicioCotizado);
                 totalTraslados += zona.costoTraslado;
+                int areaCubierta = 0;
+                bool hayEquipos = false;
 
                 // El área del ambiente es la de la instalación (define el equipo recomendado).
                 if (bloque.areaM2.HasValue && cotizacion.areaM2 == null)
@@ -229,11 +233,28 @@ namespace Service
                     if (producto.categoria == EQUIPO)
                     {
                         subtotalEquipos += subtotal;
+                        hayEquipos = true;
+                        areaCubierta += (producto.areaMaxM2 ?? 0) * item.cantidad;
                     }
                     else
                     {
                         subtotalManoObra += subtotal;
                     }
+                }
+
+                // Regla: los equipos, sumados, deben cubrir el área del ambiente.
+                // Si no alcanzan, solo se acepta cuando el cliente lo confirmó; la cotización queda marcada.
+                if (hayEquipos && bloque.areaM2.HasValue && areaCubierta < bloque.areaM2.Value)
+                {
+                    if (!bloque.confirmaEquipoMenor)
+                    {
+                        throw new NegocioException("Los equipos elegidos enfrían hasta " + areaCubierta + " m² y el ambiente tiene "
+                            + bloque.areaM2.Value.ToString("0.##", CultureInfo.InvariantCulture)
+                            + " m². Elige un equipo más grande, más equipos o confirma que lo quieres así.");
+                    }
+                    servicioCotizado.areaCubiertaM2 = areaCubierta;
+                    servicioCotizado.equipoMenor = true;
+                    cotizacion.equipoMenor = true;
                 }
             }
 
@@ -299,7 +320,7 @@ namespace Service
 
         /// <summary>
         /// Para guardar hacen falta el nombre, el apellido y el celular del cliente:
-        /// la empresa los necesita para comunicarse con él.
+        /// la empresa los necesita para comunicarse con él. Además, su consentimiento (Ley N.° 29733).
         /// </summary>
         private static void validarCliente(Entity.CotizacionBE cotizacion)
         {
@@ -314,6 +335,10 @@ namespace Service
             if (cotizacion.clienteCelular == null || !Regex.IsMatch(cotizacion.clienteCelular, "^9[0-9]{8}$"))
             {
                 throw new NegocioException("Escribe un celular válido de 9 dígitos que empiece con 9");
+            }
+            if (!cotizacion.aceptaDatos)
+            {
+                throw new NegocioException("Para registrar la cotización debes aceptar el uso de tus datos de contacto");
             }
         }
 

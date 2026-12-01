@@ -265,3 +265,21 @@
 .gf-adm-cliente p {
   margin: 0;
 }
+
+/* ---------- Equipo menor al recomendado ---------- */
+.gf-adm-alerta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 3px;
+  padding: 1px 8px;
+  border-radius: var(--gf-pill);
+  background: rgba(251, 191, 36, 0.14);
+  color: #d97706;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.gf-adm-alerta .material-icons {
+  font-size: 14px;
+}

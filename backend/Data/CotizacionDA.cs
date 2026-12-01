@@ -45,6 +45,7 @@ namespace Data
                     p.Add("cliente_nombre", cotizacion.clienteNombre);
                     p.Add("cliente_apellido", cotizacion.clienteApellido);
                     p.Add("cliente_celular", cotizacion.clienteCelular);
+                    p.Add("acepta_datos", cotizacion.aceptaDatos);
 
                     var registrada = sqlCn.QueryFirst<Entity.CotizacionBE>(sqlQuery, p, tx, commandType: CommandType.StoredProcedure);
                     cotizacion.id = registrada.id;
@@ -74,6 +75,8 @@ namespace Data
                         pt.Add("zona_id", traslado.zonaId);
                         pt.Add("area_m2", traslado.areaM2);
                         pt.Add("costo_traslado", traslado.costo);
+                        pt.Add("area_cubierta_m2", traslado.areaCubiertaM2);
+                        pt.Add("equipo_menor", traslado.equipoMenor);
                         sqlCn.Execute(sqlQuery, pt, tx, commandType: CommandType.StoredProcedure);
                     }
 

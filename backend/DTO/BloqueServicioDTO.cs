@@ -11,6 +11,11 @@ namespace DTO
     {
         public string tipoServicio { get; set; }
         public long? zonaId { get; set; }
+        /// <summary>
+        /// El cliente confirmó que quiere equipos que, sumados, no cubren el área del ambiente.
+        /// Sin esta confirmación, la API rechaza esa combinación.
+        /// </summary>
+        public bool confirmaEquipoMenor { get; set; }
         public decimal? areaM2 { get; set; }
         public List<ItemCotizacionDTO> items { get; set; }
     }

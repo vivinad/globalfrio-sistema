@@ -31,6 +31,8 @@ namespace Entity
         public string clienteNombre { get; set; }
         public string clienteApellido { get; set; }
         public string clienteCelular { get; set; }   // 9 dígitos, para comunicarse con el cliente
+        public bool aceptaDatos { get; set; }         // consentimiento del cliente (se guarda la fecha en la BD)
+        public bool equipoMenor { get; set; }        // algún servicio tiene equipos menores a lo recomendado (confirmado)
         public List<TrasladoCotizacionBE> traslados { get; set; } = new List<TrasladoCotizacionBE>();
         public List<DetalleCotizacionBE> detalles { get; set; } = new List<DetalleCotizacionBE>();
     }

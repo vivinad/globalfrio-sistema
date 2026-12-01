@@ -13,5 +13,7 @@ namespace Entity
         public string zona { get; set; }       // nombre de la zona, para mostrar
         public decimal? areaM2 { get; set; }
         public decimal costo { get; set; }
+        public int? areaCubiertaM2 { get; set; }  // m² que enfrían los equipos elegidos (solo si no alcanzan)
+        public bool equipoMenor { get; set; }     // el cliente confirmó equipos menores a lo que necesita el ambiente
     }
 }

@@ -49,6 +49,8 @@ export interface BloqueServicio {
   zonaId: number;
   areaM2: number | null;
   items: ItemCotizacion[];
+  /** El cliente confirmó equipos que no alcanzan para el ambiente (sin esto, la API lo rechaza). */
+  confirmaEquipoMenor: boolean;
 }
 
 export interface CotizacionRequest {
@@ -56,6 +58,8 @@ export interface CotizacionRequest {
   clienteNombre: string;
   clienteApellido: string;
   clienteCelular: string;
+  /** El cliente aceptó que se usen sus datos para atender la cotización (Ley N.° 29733). */
+  aceptaDatos: boolean;
   tipoCliente: string;
   /** Zona del primer servicio (cada servicio lleva la suya en servicios[].zonaId). */
   zonaId: number;
@@ -77,6 +81,11 @@ export interface TrasladoCotizacion {
   servicio: string;
   zona: string;
   costo: number;
+  areaM2?: number | null;
+  /** m² que enfrían los equipos elegidos; solo viene si no alcanzan. */
+  areaCubiertaM2?: number | null;
+  /** El cliente confirmó equipos menores a lo que necesita el ambiente. */
+  equipoMenor?: boolean;
 }
 
 export interface CotizacionResponse {
@@ -94,6 +103,8 @@ export interface CotizacionResponse {
   /** Suma de los traslados. */
   costoTraslado: number;
   traslados: TrasladoCotizacion[];
+  /** Algún servicio tiene equipos que no alcanzan para el ambiente (el cliente lo confirmó). */
+  equipoMenor?: boolean;
   total: number;
   /** Datos del cliente: vienen al guardar y en el panel; la consulta pública no los muestra. */
   clienteNombre?: string | null;

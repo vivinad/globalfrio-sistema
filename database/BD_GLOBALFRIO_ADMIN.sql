@@ -14,6 +14,8 @@
      4. Datos del cliente (nombre, apellido y celular) en cada cotización,
         y la tabla cotizacion_servicio: cada servicio de la cotización con
         su zona y su propio traslado (cada servicio es una visita aparte).
+     5. Marca de equipo menor: el cliente confirmó equipos que, sumados,
+        no cubren el área del ambiente (equipo_menor y area_cubierta_m2).
 
    La API (backend/WebApiGlobalFrio) ejecuta este script cada vez que
    inicia, después de BD_GLOBALFRIO.sql. También se puede ejecutar en
@@ -66,6 +68,10 @@ GO
 IF COL_LENGTH('cotizacion', 'cliente_celular') IS NULL
     ALTER TABLE cotizacion ADD cliente_celular VARCHAR(15) NULL;   -- 9 dígitos, sin +51
 GO
+-- Cuándo aceptó el cliente que se usen sus datos de contacto (Ley N.° 29733).
+IF COL_LENGTH('cotizacion', 'fecha_consentimiento') IS NULL
+    ALTER TABLE cotizacion ADD fecha_consentimiento DATETIME2 NULL;
+GO
 
 -- Cada servicio de la cotización con su zona y su traslado. costo_traslado de la cabecera es la suma.
 IF OBJECT_ID(N'cotizacion_servicio', N'U') IS NULL
@@ -86,6 +92,15 @@ CREATE TABLE cotizacion_servicio (
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_cotizacion_servicio')
     CREATE INDEX ix_cotizacion_servicio ON cotizacion_servicio (cotizacion_id, orden);
+GO
+
+-- Equipo menor: los equipos elegidos no cubren el área y el cliente lo confirmó.
+IF COL_LENGTH('cotizacion_servicio', 'area_cubierta_m2') IS NULL
+    ALTER TABLE cotizacion_servicio ADD area_cubierta_m2 INT NULL;    -- m² que enfrían los equipos elegidos
+GO
+IF COL_LENGTH('cotizacion_servicio', 'equipo_menor') IS NULL
+    ALTER TABLE cotizacion_servicio ADD equipo_menor BIT NOT NULL
+        CONSTRAINT df_cot_servicio_equipo_menor DEFAULT 0;
 GO
 
 /* ===================== 2. USUARIOS ADMINISTRADORES ===================== */
@@ -188,6 +203,8 @@ GO
 
 -- Registra la cabecera con los datos del cliente y genera el código COT-AAAA-NNNNNN. Devuelve id, código y fecha.
 -- Reemplaza la versión de BD_GLOBALFRIO.sql (que no tenía los datos del cliente).
+-- El número del código es el id que asigna la base (IDENTITY), que nunca se reutiliza: si se elimina
+-- una cotización, su código no vuelve a usarse (antes se calculaba con MAX(id) + 1 y se repetía).
 CREATE OR ALTER PROCEDURE usp_cotizacion_insert
     @tipo_servicio_id   BIGINT,
     @tipo_cliente_id    BIGINT,
@@ -200,21 +217,28 @@ CREATE OR ALTER PROCEDURE usp_cotizacion_insert
     @total              NUMERIC(10,2),
     @cliente_nombre     VARCHAR(60) = NULL,
     @cliente_apellido   VARCHAR(60) = NULL,
-    @cliente_celular    VARCHAR(15) = NULL
+    @cliente_celular    VARCHAR(15) = NULL,
+    @acepta_datos       BIT = 0
 AS
 BEGIN
     SET NOCOUNT ON;
-    DECLARE @siguiente BIGINT = (SELECT ISNULL(MAX(id), 0) + 1 FROM cotizacion WITH (UPDLOCK, HOLDLOCK));
-    DECLARE @codigo VARCHAR(20) = CONCAT('COT-', YEAR(SYSDATETIME()), '-', RIGHT(CONCAT('000000', @siguiente), 6));
+    -- Código provisional único; se reemplaza enseguida por el definitivo, que usa el id asignado.
+    DECLARE @provisional VARCHAR(20) = CONCAT('TMP-', LEFT(REPLACE(CONVERT(VARCHAR(36), NEWID()), '-', ''), 16));
 
     INSERT INTO cotizacion (codigo, tipo_servicio_id, tipo_cliente_id, zona_id, area_m2, btu_recomendado,
                             subtotal_equipos, subtotal_mano_obra, costo_traslado, total,
-                            cliente_nombre, cliente_apellido, cliente_celular)
-    VALUES (@codigo, @tipo_servicio_id, @tipo_cliente_id, @zona_id, @area_m2, @btu_recomendado,
+                            cliente_nombre, cliente_apellido, cliente_celular, fecha_consentimiento)
+    VALUES (@provisional, @tipo_servicio_id, @tipo_cliente_id, @zona_id, @area_m2, @btu_recomendado,
             @subtotal_equipos, @subtotal_mano_obra, @costo_traslado, @total,
-            @cliente_nombre, @cliente_apellido, @cliente_celular);
+            @cliente_nombre, @cliente_apellido, @cliente_celular,
+            CASE WHEN @acepta_datos = 1 THEN SYSDATETIME() END);
 
-    SELECT id, codigo, fecha FROM cotizacion WHERE id = SCOPE_IDENTITY();
+    DECLARE @id BIGINT = SCOPE_IDENTITY();
+    UPDATE cotizacion
+    SET codigo = CONCAT('COT-', YEAR(fecha), '-', RIGHT(CONCAT('000000', @id), 6))
+    WHERE id = @id;
+
+    SELECT id, codigo, fecha FROM cotizacion WHERE id = @id;
 END
 GO
 
@@ -225,12 +249,16 @@ CREATE OR ALTER PROCEDURE usp_cotizacion_servicio_insert
     @tipo_servicio_id BIGINT,
     @zona_id          BIGINT,
     @area_m2          NUMERIC(6,2) = NULL,
-    @costo_traslado   NUMERIC(10,2)
+    @costo_traslado   NUMERIC(10,2),
+    @area_cubierta_m2 INT = NULL,
+    @equipo_menor     BIT = 0
 AS
 BEGIN
     SET NOCOUNT ON;
-    INSERT INTO cotizacion_servicio (cotizacion_id, orden, tipo_servicio_id, zona_id, area_m2, costo_traslado)
-    VALUES (@cotizacion_id, @orden, @tipo_servicio_id, @zona_id, @area_m2, @costo_traslado);
+    INSERT INTO cotizacion_servicio (cotizacion_id, orden, tipo_servicio_id, zona_id, area_m2, costo_traslado,
+                                     area_cubierta_m2, equipo_menor)
+    VALUES (@cotizacion_id, @orden, @tipo_servicio_id, @zona_id, @area_m2, @costo_traslado,
+            @area_cubierta_m2, @equipo_menor);
 END
 GO
 
@@ -245,7 +273,9 @@ BEGIN
            c.btu_recomendado AS btuRecomendado, c.subtotal_equipos AS subtotalEquipos,
            c.subtotal_mano_obra AS subtotalManoObra, c.costo_traslado AS costoTraslado, c.total,
            c.estado, c.observacion, c.fecha_estado AS fechaEstado, c.actualizado_por AS actualizadoPor,
-           c.cliente_nombre AS clienteNombre, c.cliente_apellido AS clienteApellido, c.cliente_celular AS clienteCelular
+           c.cliente_nombre AS clienteNombre, c.cliente_apellido AS clienteApellido, c.cliente_celular AS clienteCelular,
+           CAST(CASE WHEN EXISTS (SELECT 1 FROM cotizacion_servicio s WHERE s.cotizacion_id = c.id AND s.equipo_menor = 1)
+                     THEN 1 ELSE 0 END AS BIT) AS equipoMenor
     FROM cotizacion c
     INNER JOIN tipo_cliente tc ON tc.id = c.tipo_cliente_id
     WHERE c.codigo = @codigo;
@@ -259,14 +289,15 @@ BEGIN
     ORDER BY d.id;
 
     -- Traslados: uno por servicio. Las cotizaciones anteriores tienen un solo traslado, el de la cabecera.
-    SELECT s.orden, t.nombre AS servicio, z.nombre AS zona, s.area_m2 AS areaM2, s.costo_traslado AS costo
+    SELECT s.orden, t.nombre AS servicio, z.nombre AS zona, s.area_m2 AS areaM2, s.costo_traslado AS costo,
+           s.area_cubierta_m2 AS areaCubiertaM2, s.equipo_menor AS equipoMenor
     FROM cotizacion_servicio s
     INNER JOIN cotizacion    c ON c.id = s.cotizacion_id
     INNER JOIN tipo_servicio t ON t.id = s.tipo_servicio_id
     INNER JOIN zona          z ON z.id = s.zona_id
     WHERE c.codigo = @codigo
     UNION ALL
-    SELECT 1, dbo.fn_cotizacion_servicios(c.id), z.nombre, c.area_m2, c.costo_traslado
+    SELECT 1, dbo.fn_cotizacion_servicios(c.id), z.nombre, c.area_m2, c.costo_traslado, NULL, CAST(0 AS BIT)
     FROM cotizacion c
     INNER JOIN zona z ON z.id = c.zona_id
     WHERE c.codigo = @codigo
@@ -288,7 +319,9 @@ BEGIN
            c.btu_recomendado AS btuRecomendado, c.subtotal_equipos AS subtotalEquipos,
            c.subtotal_mano_obra AS subtotalManoObra, c.costo_traslado AS costoTraslado, c.total,
            c.estado, c.observacion, c.fecha_estado AS fechaEstado, c.actualizado_por AS actualizadoPor,
-           c.cliente_nombre AS clienteNombre, c.cliente_apellido AS clienteApellido, c.cliente_celular AS clienteCelular
+           c.cliente_nombre AS clienteNombre, c.cliente_apellido AS clienteApellido, c.cliente_celular AS clienteCelular,
+           CAST(CASE WHEN EXISTS (SELECT 1 FROM cotizacion_servicio s WHERE s.cotizacion_id = c.id AND s.equipo_menor = 1)
+                     THEN 1 ELSE 0 END AS BIT) AS equipoMenor
     FROM cotizacion c
     INNER JOIN tipo_cliente tc ON tc.id = c.tipo_cliente_id
     WHERE (@estado IS NULL OR c.estado = @estado)
